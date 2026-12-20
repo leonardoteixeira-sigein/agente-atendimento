@@ -148,6 +148,8 @@ def test_artefato_roda_no_artefatos_betha_com_o_navegador_da_central(tmp_path):
     mcp = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text(encoding="utf-8"))
     servidor = mcp["mcpServers"]["studio"]
     assert servidor["args"] == ["-m", "navegador.servidor"] and Path(servidor["cwd"]) == agente.RAIZ
+    # o Claude Code não usa o cwd do servidor: o caminho da Central vai no PYTHONPATH
+    assert Path(servidor["env"]["PYTHONPATH"]) == agente.RAIZ
     assert "Restos a pagar" in vistos["k"]["input"]
 
 

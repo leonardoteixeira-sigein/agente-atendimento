@@ -106,7 +106,8 @@ def config_mcp_navegador(cfg: Config) -> Path:
     arq = cfg.pasta / "sessoes" / "mcp-navegador.json"
     arq.parent.mkdir(parents=True, exist_ok=True)
     arq.write_text(json.dumps({"mcpServers": {"studio": {
-        "command": _python_da_central(), "args": ["-m", "navegador.servidor"], "cwd": str(RAIZ)}}},
+        "command": _python_da_central(), "args": ["-m", "navegador.servidor"], "cwd": str(RAIZ),
+        "env": {"PYTHONPATH": str(RAIZ), "PYTHONIOENCODING": "utf-8"}}}},
         ensure_ascii=False, indent=2), encoding="utf-8")
     return arq
 
