@@ -99,9 +99,14 @@ def verificar(resposta: dict) -> str:
 def transporte_pela_ponte(p: ponte.Ponte) -> Callable:
     def _t(metodo: str, caminho: str, dados=None) -> str:
         try:
-            return verificar(p.requisitar(metodo, caminho, dados))
+            return verificar(p.requisitar(metodo, caminho, dados, timeout=60 if metodo == "GET" else 120))
         except movidesk.SessaoExpirada:
             p.sessao_expirada = True
+            raise
+        except ponte.PonteFalhou as e:
+            if metodo != "GET":
+                raise FalhaAcao("Resultado incerto: a extensão não confirmou a gravação. Confira no Movidesk "
+                                "antes de tentar de novo.") from e
             raise
     return _t
 
@@ -144,7 +149,8 @@ class Movidesk:
                 return str(m["id"])
         raise FalhaAcao(f"Não encontrei a macro “{nome}” no Movidesk.")
 
-    def aplicar_macro(self, numero: str, nome: str, enviar_saudacao: bool = False) -> None:
+    def aplicar_macro(self, numero: str, nome: str, enviar_saudacao: bool = False) -> tuple[str, list[str]]:
+        """Aplica a macro; devolve (saudação, tags). Com enviar_saudacao, também publica a saudação."""
         macro_id = self.id_da_macro(nome)
         pg = self.pagina(numero)
         acoes = _json(self.transporte("POST", "/Ticket/GetMacroActions", [
@@ -170,6 +176,7 @@ class Movidesk:
         _exigir_salvo(_json(self.transporte("POST", "/Ticket/ApplyMacro", dados)), f"macro “{nome}”")
         if enviar_saudacao and saudacao.strip():
             self.adicionar_acao(numero, saudacao, publica=True, ja_em_html=True, tags=tags)
+        return saudacao, tags
 
     def mudar_status(self, numero: str, status_id: str) -> None:
         separar_status(status_id)
@@ -201,8 +208,15 @@ class Movidesk:
                       "resposta ao cliente" if publica else "nota interna")
 
 
+def _passo(db: Session, acao: AcaoMovidesk, **feito) -> None:
+    """Grava na hora o passo concluído, para uma nova tentativa não repetir o que já foi ao Movidesk."""
+    acao.parametros = {**(acao.parametros or {}), **feito}
+    db.commit()
+
+
 def executar(db: Session, acao: AcaoMovidesk, md: Movidesk, cfg: Config) -> None:
-    """Executa uma ação pendente. Erro fica na ação e no atendimento; a etapa do atendimento não muda."""
+    """Executa uma ação pendente, passo a passo. Erro fica na ação e no atendimento; a etapa não muda.
+    Uma nova tentativa (rota /api/acoes/<id>/tentar) retoma do passo que falhou."""
     a = db.get(Atendimento, acao.atendimento_id)
     if a is None:
         acao.estado, acao.erro = "erro", "Atendimento não existe mais."
@@ -210,33 +224,39 @@ def executar(db: Session, acao: AcaoMovidesk, md: Movidesk, cfg: Config) -> None
         return
     p = acao.parametros or {}
     try:
-        if acao.tipo == "macro_iniciar":
+        if acao.tipo in ("macro_iniciar", "macro_encaminhar"):
+            nome = cfg.macro_iniciar if acao.tipo == "macro_iniciar" else cfg.macro_encaminhar
             if not a.macro_aplicada:
-                md.aplicar_macro(a.chave_externa, cfg.macro_iniciar, enviar_saudacao=cfg.enviar_saudacao)
-                a.macro_aplicada = True
-                db.commit()
-            md.mudar_status(a.chave_externa, cfg.status_ids["atendimento"])
-            a.status_externo = cfg.status_nomes["atendimento"]
-        elif acao.tipo == "macro_encaminhar":
-            if not a.macro_aplicada:
-                md.aplicar_macro(a.chave_externa, cfg.macro_encaminhar, enviar_saudacao=cfg.enviar_saudacao)
-                a.macro_aplicada = True
+                saudacao, tags = md.aplicar_macro(a.chave_externa, nome, enviar_saudacao=False)
+                a.macro_aplicada, a.assumido = True, True
+                _passo(db, acao, saudacao=saudacao, tags=tags)
+                p = acao.parametros
+            if cfg.enviar_saudacao and (p.get("saudacao") or "").strip() and not p.get("saudacao_ok"):
+                md.adicionar_acao(a.chave_externa, p["saudacao"], publica=True, ja_em_html=True, tags=p.get("tags"))
+                _passo(db, acao, saudacao_ok=True)
+            if acao.tipo == "macro_iniciar":
+                md.mudar_status(a.chave_externa, cfg.status_ids["atendimento"])
+                a.status_externo = cfg.status_nomes["atendimento"]
+            else:
                 a.status_externo = cfg.status_nomes["fila"]
         elif acao.tipo == "status":
             md.mudar_status(a.chave_externa, cfg.status_ids[p["status"]])
             a.status_externo = cfg.status_nomes[p["status"]]
         elif acao.tipo == "responder":
-            md.adicionar_acao(a.chave_externa, p["texto"], publica=True)
+            if not p.get("resposta_ok"):
+                md.adicionar_acao(a.chave_externa, p["texto"], publica=True)
+                _passo(db, acao, resposta_ok=True)
             try:
                 md.mudar_status(a.chave_externa, cfg.status_ids["aguardando"])
                 a.status_externo = cfg.status_nomes["aguardando"]
             except Exception as e:
-                raise FalhaAcao(f"A resposta foi enviada, mas o status não mudou para “Aguardando cliente”: {e}")
+                raise FalhaAcao(f"A resposta foi enviada, mas o status não mudou para “Aguardando cliente”. "
+                                f"“Tentar de novo” só muda o status. ({e})")
         acao.estado, acao.feito_em, acao.erro = "feito", agora(), ""
         a.erro_acao = ""
     except movidesk.SessaoExpirada as e:
         acao.estado, acao.erro = "erro", str(e)
-        a.erro_acao = f"Sessão do Movidesk expirada: entre de novo no Movidesk e tente outra vez. ({e})"
+        a.erro_acao = f"Sessão do Movidesk expirada: entre de novo no Movidesk e use “Tentar de novo”. ({e})"
     except Exception as e:  # noqa: BLE001  (qualquer falha vira aviso no atendimento)
         acao.estado, acao.erro = "erro", str(e)
         a.erro_acao = str(e)

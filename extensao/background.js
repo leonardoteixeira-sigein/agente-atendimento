@@ -65,7 +65,9 @@ async function executarPedido(base, p) {
         target: { tabId: aba.id }, world: "MAIN", func: pedirNaPagina, args: [base, p.metodo, p.caminho, p.dados],
       });
       if (res && res.result) return { ...res.result, via: "aba" };
-    } catch (e) { /* aba recarregando: tenta direto */ }
+    } catch (e) { /* aba recarregando */ }
+    // POST muda o Movidesk: se a tentativa na aba começou e não voltou, não repete por fora (evita resposta dupla)
+    if (p.metodo !== "GET") return { status: 0, texto: "A aba do Movidesk recarregou durante a gravação; resultado incerto. Confira no Movidesk.", via: "aba" };
   }
   return { ...(await pedirNaPagina(base, p.metodo, p.caminho, p.dados)), via: "direto" };
 }
@@ -78,14 +80,13 @@ async function pulso() {
     await chrome.storage.local.set({ intervalo_min: r.intervalo_min || 2, acompanhar: r.acompanhar || [] });
     const pedidos = r.pedidos || [];
     if (pedidos.length) rapidoAte = Date.now() + 120000;
-    const respostas = [];
     let via = "";
     for (const p of pedidos) {
       const res = await executarPedido(r.movidesk_url, p);
       via = res.via;
-      respostas.push({ id: p.id, status: res.status, texto: res.texto });
+      // devolve cada resposta na hora: a Central não fica esperando o lote inteiro
+      await central("POST", "/api/extensao/respostas", { respostas: [{ id: p.id, status: res.status, texto: res.texto }] });
     }
-    if (respostas.length) await central("POST", "/api/extensao/respostas", { respostas });
     await gravarEstado({ central: "ok", erro: "", ...(via ? { movidesk_via: via, movidesk_em: Date.now() } : {}) });
   } catch (e) {
     await gravarEstado({ central: "erro", erro: String(e && e.message || e) });

@@ -131,9 +131,16 @@ def rodar(pacote: dict, cfg: Config, executar=subprocess.run) -> dict:
         return {"pacote_id": pid, "erro": f"O Claude passou de {TEMPO_MAXIMO // 60} minutos sem terminar."}
     except OSError as e:
         return {"pacote_id": pid, "erro": f"Não consegui abrir o Claude Code ({cfg.claude}): {e}"}
-    if _LIMITE.search(str(saida.get("result") or "")) or (saida.get("is_error") and _LIMITE.search(bruto)):
-        return {"pacote_id": pid, "erro": "limite"}
     sessao = saida.get("session_id") or sessao
+    try:  # resposta válida vem primeiro: um texto que fale de "rate limit" não é o limite do plano
+        return {"pacote_id": pid, "resultado": _resultado(saida), "sessao": sessao}
+    except ValueError:
+        pass
+    texto = str(saida.get("result") or "")
+    if _LIMITE.search(texto) or (saida.get("is_error") and _LIMITE.search(bruto)):
+        return {"pacote_id": pid, "erro": "limite"}
+    if saida.get("is_error"):  # falha do próprio Claude Code (login, travou...): mostra a causa, sem gastar outra
+        return {"pacote_id": pid, "erro": f"O Claude Code falhou: {(texto or bruto).strip()[:300]}", "sessao": sessao}
     for tentativa in range(2):
         try:
             return {"pacote_id": pid, "resultado": _resultado(saida), "sessao": sessao}
@@ -161,6 +168,20 @@ def _http(cfg: Config, metodo: str, caminho: str, corpo: dict | None = None) -> 
             return e.code, {}
 
 
+def _postar(cfg: Config, corpo: dict) -> tuple[int, dict]:
+    """POST do resultado, com até 3 tentativas em falha passageira (rede, 5xx, banco ocupado)."""
+    status, resp = 0, {}
+    for tentativa in range(3):
+        try:
+            status, resp = _http(cfg, "POST", "/api/agente/resultado", corpo)
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            status, resp = 0, {}
+        if status and status < 500:
+            return status, resp
+        time.sleep(2 * (tentativa + 1))
+    return status, resp
+
+
 def processar_um(cfg: Config) -> bool:
     status, resp = _http(cfg, "GET", "/api/agente/trabalho")
     if status == 401:
@@ -170,16 +191,17 @@ def processar_um(cfg: Config) -> bool:
         return False
     _http(cfg, "POST", "/api/agente/andamento", {"pacote_id": pacote["pacote_id"], "passo": "Analisando com o Claude"})
     r = rodar(pacote, cfg)
-    status, resp = _http(cfg, "POST", "/api/agente/resultado", r)
-    if status == 422 and r.get("sessao"):
-        # a Central conferiu o contrato e recusou: uma nova tentativa, dizendo o que faltou
-        pacote = dict(pacote, sessao=r["sessao"])
-        pacote_corrigir = dict(pacote, pedido_do_usuario=f"{PEDIDO_SO_JSON} Erros: {resp.get('detail', '')}")
-        r = rodar(pacote_corrigir, cfg)
-        status, _ = _http(cfg, "POST", "/api/agente/resultado", r)
-        if status == 422:
-            _http(cfg, "POST", "/api/agente/resultado", {"pacote_id": r["pacote_id"],
-                                                         "erro": "Resposta fora do contrato duas vezes."})
+    status, resp = _postar(cfg, r)
+    if status == 422:
+        detalhe = str((resp or {}).get("detail", ""))[:300]
+        if r.get("sessao"):
+            # a Central conferiu o contrato e recusou: uma nova tentativa, dizendo o que faltou
+            corrigir = dict(pacote, sessao=r["sessao"], pedido_do_usuario=f"{PEDIDO_SO_JSON} Erros: {detalhe}")
+            r = rodar(corrigir, cfg)
+            status, resp = _postar(cfg, r)
+        if status == 422:  # sempre fecha o pacote: nunca fica preso nem roda de novo sozinho
+            r = {"pacote_id": pacote["pacote_id"], "erro": f"Resposta fora do contrato: {detalhe}"}
+            _postar(cfg, r)
     print(time.strftime("%H:%M:%S"), "pacote", pacote["pacote_id"], "->", "erro: " + r["erro"] if "erro" in r else "ok",
           flush=True)
     return True

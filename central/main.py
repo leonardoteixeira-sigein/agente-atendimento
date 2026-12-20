@@ -2,18 +2,21 @@
 from __future__ import annotations
 
 import hmac
+import os
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 from datetime import timedelta
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from . import agentes, ajustes, banco, casos, coleta, config, lgpd, movidesk, ponte, regras, tempo_real, trabalho
-from .modelos import Atendimento, Caso, Mensagem, agora
+from .modelos import AcaoMovidesk, Atendimento, Caso, Mensagem, agora
 from .triagem import LINHAS, NOMES
 
 VERSAO = "0.1"
@@ -33,6 +36,28 @@ async def ciclo_de_vida(app: FastAPI):
 
 
 app = FastAPI(title="Central de Atendimentos", version=VERSAO, lifespan=ciclo_de_vida)
+
+# Só a própria máquina: Host local (contra DNS rebinding) e nenhuma alteração pedida por outro site.
+HOSTS_LOCAIS = ["127.0.0.1", "localhost"] + (["testserver"] if os.environ.get("CENTRAL_SEM_ENV") else [])
+
+
+def origem_permitida(origem: str | None) -> bool:
+    if not origem:
+        return True
+    if origem.startswith("chrome-extension://"):
+        return True
+    partes = urlsplit(origem)
+    return partes.scheme in ("http", "https") and partes.hostname in ("127.0.0.1", "localhost")
+
+
+@app.middleware("http")
+async def so_desta_maquina(request: Request, chamar_proximo):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not origem_permitida(request.headers.get("origin")):
+        return JSONResponse({"detail": "Pedido de outro site recusado."}, status_code=403)
+    return await chamar_proximo(request)
+
+
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS_LOCAIS)
 
 
 def sessao():
@@ -110,11 +135,15 @@ def listar(origem: str = "", linha: str = "", db: Session = Depends(sessao)) -> 
 def detalhe(aid: str, db: Session = Depends(sessao)) -> dict:
     a = _obter(db, aid)
     msgs = db.scalars(select(Mensagem).where(Mensagem.atendimento_id == aid).order_by(Mensagem.id))
+    acao_erro = db.scalar(select(AcaoMovidesk.id).where(AcaoMovidesk.atendimento_id == aid,
+                                                        AcaoMovidesk.estado == "erro")
+                          .order_by(AcaoMovidesk.id.desc()).limit(1))
     return {**_resumo(a), "descricao": a.descricao, "historico": a.historico or [], "diagnostico": a.diagnostico,
             "rascunho": a.rascunho, "fontes": a.fontes or [], "perguntas": a.perguntas or [],
             "categoria": a.categoria, "fila": a.fila, "status_externo": a.status_externo,
             "responsavel_externo": a.responsavel_externo, "texto_enviado": a.texto_enviado,
             "progresso": a.progresso or [], "caso_usado_id": a.caso_usado_id, "link": _link(a),
+            "acao_com_erro": acao_erro,
             "mensagens": [{"autor": m.autor, "texto": m.texto, "criado_em": m.criado_em} for m in msgs]}
 
 
@@ -130,6 +159,12 @@ def enviar(aid: str, dados: dict, db: Session = Depends(sessao)) -> dict:
     a = _obter(db, aid)
     texto = _texto(dados)
     if a.origem == "movidesk":
+        em_aberto = db.scalar(select(AcaoMovidesk.id).where(
+            AcaoMovidesk.atendimento_id == a.id, AcaoMovidesk.tipo == "responder",
+            AcaoMovidesk.estado.in_(("pendente", "erro"))))
+        if em_aberto:
+            raise HTTPException(409, "Já existe uma resposta em andamento para este ticket. "
+                                     "Se ela falhou, use “Tentar de novo” no aviso vermelho.")
         regras.ao_enviar(db, a, texto)
     casos.aprender(db, a, texto, [])
     a.texto_enviado, a.etapa, a.cliente_respondeu, a.erro_acao = texto, "aguardando_cliente", False, ""
@@ -215,6 +250,19 @@ def remover(aid: str, db: Session = Depends(sessao)) -> dict:
     a.removido = True
     db.commit()
     _mudou(a)
+    return {"ok": True}
+
+
+@app.post("/api/acoes/{acao_id}/tentar")
+def tentar_de_novo(acao_id: int, db: Session = Depends(sessao)) -> dict:
+    """Nova tentativa manual de uma ação que falhou: retoma do passo que faltou (não repete resposta nem macro)."""
+    acao = db.get(AcaoMovidesk, acao_id)
+    if acao is None or acao.estado != "erro":
+        raise HTTPException(409, "Esta ação não está com falha.")
+    acao.estado, acao.erro = "pendente", ""
+    db.commit()
+    from . import monitor
+    monitor.acordar()
     return {"ok": True}
 
 

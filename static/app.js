@@ -147,7 +147,7 @@ async function carregarAtendimento() {
   const msgCls = (h) => h.tipo === "cliente" ? "cli" : h.tipo === "interna" ? "int" : "voc";
   el.innerHTML = `
     <div class="crumbs"><a id="voltar">Painel</a> › ${ehMd ? "Movidesk #" + esc(a.numero) : "BootComp"} · ${esc(a.titulo)}</div>
-    ${a.erro_acao ? `<div class="alerta"><b>Falha no Movidesk:</b> ${esc(a.erro_acao)}</div>` : ""}
+    ${a.erro_acao ? `<div class="alerta"><b>Falha no Movidesk:</b> ${esc(a.erro_acao)} ${a.acao_com_erro ? `<button class="btn" id="tentar" style="margin-left:8px">Tentar de novo</button>` : ""}</div>` : ""}
     ${a.cliente_respondeu ? '<div class="note">O cliente respondeu depois do último envio.</div>' : ""}
     <div class="att">
       <div class="box"><h4>Histórico <span class="muted" style="font-weight:400">${(a.historico || []).length} mensagens</span></h4>
@@ -194,6 +194,7 @@ async function carregarAtendimento() {
       </div>
     </div>`;
   $("#voltar").onclick = () => ir("painel");
+  if ($("#tentar")) $("#tentar").onclick = () => acao(async () => { await api(`/api/acoes/${a.acao_com_erro}/tentar`, "POST"); acordarExtensao(); await carregarAtendimento(); }, "Nova tentativa na fila (retoma só o que faltou)");
   $("#trocar-linha").onchange = (e) => acao(() => api(`/api/atendimentos/${a.id}/linha`, "POST", { linha: e.target.value }), "Linha alterada");
   $("#pergunta").onkeydown = (e) => {
     if (e.key !== "Enter" || !e.target.value.trim()) return;

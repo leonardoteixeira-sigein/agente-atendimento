@@ -46,23 +46,36 @@ def _ler_fila(md: acoes_movidesk.Movidesk, visao: str) -> list[dict]:
     return itens
 
 
-def _historico(db: Session, md: acoes_movidesk.Movidesk, ids: list[str], cfg: Config) -> None:
+def _historico(db: Session, md: acoes_movidesk.Movidesk, ids: list[str], cfg: Config) -> dict[str, list]:
+    """Busca o histórico dos tickets. Nada fica gravado sem commit enquanto espera a extensão (senão o SQLite
+    fica travado para a tela e o agente local); tudo é gravado de uma vez no fim."""
+    db.commit()
     atendentes = {cfg.meu_nome_movidesk} | {r for (r,) in db.execute(
         select(Atendimento.responsavel_externo).where(Atendimento.origem == "movidesk").distinct()) if r}
-    for aid in ids:
-        a = db.get(Atendimento, aid)
-        if a is None:
-            continue
-        try:
-            ticket_id = a.movidesk_id or md.pagina(a.chave_externa)["id"]
-            hist = movidesk.acoes_lista(md.dados(ticket_id), atendentes)
-        except movidesk.SessaoExpirada:
-            raise
-        except Exception:  # noqa: BLE001  (sem histórico, fica a descrição)
-            continue
-        if hist:
-            a.historico = hist
+    alvos = [(aid, a.movidesk_id, a.chave_externa) for aid in dict.fromkeys(ids)
+             if (a := db.get(Atendimento, aid)) is not None]
     db.commit()
+    lidos: dict[str, list] = {}
+    with db.no_autoflush:
+        for aid, movidesk_id, numero in alvos:
+            try:
+                ticket_id = movidesk_id or md.pagina(numero)["id"]
+                hist = movidesk.acoes_lista(md.dados(ticket_id), atendentes)
+            except movidesk.SessaoExpirada:
+                raise
+            except Exception:  # noqa: BLE001  (sem histórico, fica a descrição)
+                continue
+            if hist:
+                lidos[aid] = hist
+    for aid, hist in lidos.items():
+        db.get(Atendimento, aid).historico = hist
+    db.commit()
+    return lidos
+
+
+def _cliente_por_ultimo(hist: list[dict]) -> bool:
+    publicas = [h for h in hist or [] if h.get("tipo") != "interna"]
+    return bool(publicas) and publicas[-1].get("tipo") == "cliente"
 
 
 def ciclo_movidesk(db: Session, cfg: Config, md: acoes_movidesk.Movidesk, agora: datetime,
@@ -72,7 +85,8 @@ def ciclo_movidesk(db: Session, cfg: Config, md: acoes_movidesk.Movidesk, agora:
     try:
         por_fila = [(nome, _ler_fila(md, visao)) for visao, nome in cfg.filas]
         r = coleta.processar_movidesk(db, movidesk.juntar_filas(por_fila), cfg.meu_nome_movidesk)
-        _historico(db, md, r["novos"] + r["atualizados"] + r["cliente_respondeu"], cfg)
+        lidos = _historico(db, md, r["novos"] + r["atualizados"] + r["cliente_respondeu"]
+                           + r["conferir_resposta"], cfg)
     except movidesk.SessaoExpirada as e:
         ponte.movidesk.sessao_expirada = True
         _estado["erro"] = f"Sessão do Movidesk expirada: entre no Movidesk de novo. ({e})"
@@ -83,18 +97,27 @@ def ciclo_movidesk(db: Session, cfg: Config, md: acoes_movidesk.Movidesk, agora:
         return {"lido": False, "motivo": str(e)}
     ponte.movidesk.sessao_expirada = False
     _estado.update(ultima_leitura=time.time(), erro="", lidos=sum(len(i) for _, i in por_fila))
+    for aid in r["conferir_resposta"]:
+        a = db.get(Atendimento, aid)
+        if a is not None and a.etapa == "aguardando_cliente" and _cliente_por_ultimo(lidos.get(aid)):
+            a.etapa, a.cliente_respondeu = "novo", True
+            r["cliente_respondeu"].append(aid)
+    db.commit()
     if not r["primeira_leitura"]:
         for aid in r["novos"] + r["cliente_respondeu"]:
             a = db.get(Atendimento, aid)
             if a is not None:
                 trabalho.despachar(db, a, cfg)
-    regras.conferir_espelho(db, cfg)
+        regras.conferir_espelho(db, cfg)
     if r["novos"] or r["atualizados"] or r["cliente_respondeu"] or r["sairam"]:
         tempo_real.avisar("atendimentos", {"novos": len(r["novos"])})
     return {"lido": True, **r}
 
 
 def executar_acoes(db: Session, md, cfg: Config) -> int:
+    """Executa as pendentes em ordem. Com a sessão do Movidesk expirada, espera (não transforma tudo em erro)."""
+    if ponte.movidesk.sessao_expirada:
+        return 0
     n = 0
     for acao in db.scalars(select(AcaoMovidesk).where(AcaoMovidesk.estado == "pendente")
                            .order_by(AcaoMovidesk.id)).all():

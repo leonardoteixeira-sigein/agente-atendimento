@@ -58,7 +58,9 @@ class Ponte:
         saida = []
         with self._trava:
             for p in self._pedidos.values():
-                if p.resposta is None and agora - p.entregue_em > self.REENTREGA:
+                # POST muda o Movidesk: entregue uma única vez (reentregar poderia duplicar resposta ou macro)
+                reentregar = p.metodo == "GET" and agora - p.entregue_em > self.REENTREGA
+                if p.resposta is None and (not p.entregue_em or reentregar):
                     p.entregue_em = agora
                     saida.append({"id": p.id, "metodo": p.metodo, "caminho": p.caminho,
                                   "dados": [list(x) for x in (p.dados or [])] if p.dados is not None else None})

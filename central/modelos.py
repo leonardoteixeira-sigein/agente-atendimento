@@ -54,6 +54,8 @@ class Atendimento(Base):
     ausencias: Mapped[int] = mapped_column(Integer, default=0)
     removido: Mapped[bool] = mapped_column(Boolean, default=False)
     macro_aplicada: Mapped[bool] = mapped_column(Boolean, default=False)
+    assumido: Mapped[bool] = mapped_column(Boolean, default=False)  # a Central já mexeu no status/macro deste ticket
+    etapa_anterior: Mapped[str] = mapped_column(String(20), default="")  # para restaurar quando volta à fila
     erro_acao: Mapped[str] = mapped_column(Text, default="")
     texto_enviado: Mapped[str] = mapped_column(Text, default="")
     progresso: Mapped[list] = mapped_column(JSON, default=list)

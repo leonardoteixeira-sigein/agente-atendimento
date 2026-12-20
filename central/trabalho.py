@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import agentes, casos, central_ajuda, regras, tempo_real, triagem
+from . import agentes, casos, central_ajuda, lgpd, regras, tempo_real, triagem
 from .config import Config
 from .modelos import Ajuste, Atendimento, Caso, Mensagem, Pacote, agora
 
@@ -171,7 +171,9 @@ def receber_resultado(db: Session, dados: dict) -> None:
         if resultado.get("resposta_cliente"):
             a.rascunho, a.etapa = resultado["resposta_cliente"], "revisao"
     elif p.tipo == "licao":
-        db.add(Caso(linha=resultado["linha"], problema=resultado["problema"], solucao=resultado["solucao"],
+        nomes = [n for n in ([a.solicitante] + [h.get("autor") or "" for h in a.historico or []] if a else []) if n]
+        db.add(Caso(linha=resultado["linha"], problema=lgpd.anonimizar(resultado["problema"], nomes),
+                    solucao=lgpd.anonimizar(resultado["solucao"], nomes),
                     origem="licao", confianca=0.5, atendimento_ref=f"{a.origem}:{a.chave_externa}" if a else ""))
     db.commit()
     if a:

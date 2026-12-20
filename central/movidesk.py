@@ -25,6 +25,8 @@ class SessaoExpirada(FalhaMovidesk):
 
 def verificar_resposta(status: int, texto: str) -> None:
     """Redirecionamento, 401/403 ou a página de login = sessão expirada. Outro erro HTTP = FalhaMovidesk."""
+    if status == 0:
+        raise FalhaMovidesk(f"Sem resposta do Movidesk: {(texto or 'a extensão não conseguiu fazer o pedido')[:200]}")
     if status in (301, 302, 303, 307, 308, 401, 403):
         raise SessaoExpirada(f"O Movidesk recusou a sessão (HTTP {status}). Entre de novo no Movidesk.")
     if status in (429, 503):

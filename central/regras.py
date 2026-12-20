@@ -19,9 +19,9 @@ def _meu(a: Atendimento, cfg: Config) -> bool:
     return not a.responsavel_externo or normalizar(a.responsavel_externo) == normalizar(cfg.meu_nome_movidesk)
 
 
-def _pendente(db: Session, a: Atendimento, tipo: str) -> bool:
+def _pendente(db: Session, a: Atendimento, tipo: str, estados=("pendente",)) -> bool:
     return db.scalar(select(AcaoMovidesk.id).where(AcaoMovidesk.atendimento_id == a.id, AcaoMovidesk.tipo == tipo,
-                                                   AcaoMovidesk.estado == "pendente")) is not None
+                                                   AcaoMovidesk.estado.in_(estados))) is not None
 
 
 def _enfileirar(db: Session, a: Atendimento, tipo: str, **parametros) -> AcaoMovidesk:
@@ -43,10 +43,14 @@ def ao_assumir(db: Session, a: Atendimento, cfg: Config) -> list[AcaoMovidesk]:
     """Chamado quando o atendimento ganha agente (base ou Claude)."""
     if a.origem != "movidesk" or _teste(a) or not cfg.acoes_automaticas or not _meu(a, cfg):
         return []
+    # uma macro por ticket: com macro pendente ou com falha, nada automático (a nova tentativa é manual)
+    if _pendente(db, a, "macro_iniciar", ("pendente", "erro")):
+        return []
     if _fila_do_time(a, cfg) and not a.macro_aplicada:
-        if _pendente(db, a, "macro_iniciar"):
-            return []
+        a.assumido = True
         return [_enfileirar(db, a, "macro_iniciar")]
+    a.assumido = True
+    db.commit()
     if normalizar(a.status_externo) in ("na fila", "novo") and not _pendente(db, a, "status"):
         return [_enfileirar(db, a, "status", status="atendimento")]
     return []
@@ -58,10 +62,9 @@ def ao_enviar(db: Session, a: Atendimento, texto: str) -> AcaoMovidesk:
 
 
 def status_desejado(a: Atendimento) -> str | None:
+    """Só puxa para "Em atendimento" o que o agente está trabalhando; nunca devolve para "Na fila" sozinho."""
     if a.etapa in ("trabalhando", "revisao"):
         return "atendimento"
-    if a.etapa == "novo":
-        return "fila"
     return None
 
 
@@ -74,7 +77,7 @@ def conferir_espelho(db: Session, cfg: Config) -> list[AcaoMovidesk]:
         Atendimento.origem == "movidesk", Atendimento.removido.is_(False),
         Atendimento.etapa.in_(("novo", "trabalhando", "revisao")))).all()
     for a in abertos:
-        if _teste(a) or not _meu(a, cfg) or (_fila_do_time(a, cfg) and not a.macro_aplicada):
+        if not a.assumido or _teste(a) or not _meu(a, cfg) or (_fila_do_time(a, cfg) and not a.macro_aplicada):
             continue
         atual = normalizar(a.status_externo)
         desejado = status_desejado(a)

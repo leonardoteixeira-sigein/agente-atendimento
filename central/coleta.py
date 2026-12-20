@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import triagem
-from .modelos import Atendimento, agora
+from .modelos import AcaoMovidesk, Atendimento, agora
 from .texto import normalizar
 
 ABERTAS = ("novo", "trabalhando", "revisao", "aguardando_cliente")
@@ -27,11 +27,21 @@ def _novo_atendimento(origem: str, chave: str, dados: dict) -> Atendimento:
     return a
 
 
+def _resposta_em_aberto(db: Session, a: Atendimento) -> bool:
+    """A resposta da Central ainda não terminou no Movidesk (pendente ou com falha)."""
+    return db.scalar(select(AcaoMovidesk.id).where(
+        AcaoMovidesk.atendimento_id == a.id, AcaoMovidesk.tipo == "responder",
+        AcaoMovidesk.estado.in_(("pendente", "erro")))) is not None
+
+
 def processar_movidesk(db: Session, tickets: list[dict], meu_nome: str) -> dict:
-    """Cria/atualiza atendimentos a partir dos tickets das filas. Regras na spec, seção 6.5."""
+    """Cria/atualiza atendimentos a partir dos tickets das filas. Regras na spec, seção 6.5.
+
+    "Cliente respondeu": o status saiu de "Aguardando cliente", ou a data da última ação mudou e o histórico mostra
+    o cliente por último (decidido em monitor, com o histórico; aqui o ticket vai em `conferir_resposta`)."""
     existentes = {a.chave_externa: a for a in db.scalars(select(Atendimento).where(Atendimento.origem == "movidesk"))}
     primeira = not existentes
-    novos, atualizados, respondeu, sairam = [], [], [], []
+    novos, atualizados, respondeu, sairam, conferir = [], [], [], [], []
     vistos = set()
     for t in tickets:
         n = t["numero"]
@@ -50,32 +60,37 @@ def processar_movidesk(db: Session, tickets: list[dict], meu_nome: str) -> dict:
             continue
         if a.removido:
             continue
-        mudou = (a.ultima_acao_data != t["ultima_acao_data"] or a.status_externo != t["status"]
-                 or a.fila != t["fila"])
-        if a.etapa == "aguardando_cliente" and not _encerrado(t["status"]) and (
-                a.ultima_acao_data != t["ultima_acao_data"]
-                or normalizar(t["status"]) != normalizar("Aguardando cliente")):
-            a.etapa, a.cliente_respondeu = "novo", True
-            respondeu.append(a.id)
         if a.saiu_da_fila or a.ausencias:
             a.saiu_da_fila, a.ausencias = False, 0
-            if a.etapa == "concluido" and not _encerrado(t["status"]):
-                a.etapa, a.concluido_em = "novo", None
+            if a.etapa == "concluido" and a.etapa_anterior and not _encerrado(t["status"]):
+                a.etapa, a.concluido_em = a.etapa_anterior, None
+            a.etapa_anterior = ""
+        mudou = (a.ultima_acao_data != t["ultima_acao_data"] or a.status_externo != t["status"]
+                 or a.fila != t["fila"])
+        if a.etapa == "aguardando_cliente" and not _encerrado(t["status"]) and not _resposta_em_aberto(db, a):
+            if normalizar(t["status"]) != normalizar("Aguardando cliente"):
+                a.etapa, a.cliente_respondeu = "novo", True
+                respondeu.append(a.id)
+            elif a.ultima_acao_data != t["ultima_acao_data"]:
+                conferir.append(a.id)
         for k, v in campos.items():
             setattr(a, k, v)
         if mudou and a.id not in respondeu:
             atualizados.append(a.id)
-    for n, a in existentes.items():
-        if n in vistos or a.removido or a.etapa not in ABERTAS:
-            continue
-        a.ausencias += 1
-        a.saiu_da_fila = True
-        sairam.append(a.id)
-        if a.etapa == "aguardando_cliente" or a.ausencias >= 2:
-            a.etapa, a.concluido_em = "concluido", agora()
+    leitura_vazia_suspeita = not tickets and any(
+        a.etapa in ABERTAS and not a.removido for a in existentes.values())
+    if not leitura_vazia_suspeita:
+        for n, a in existentes.items():
+            if n in vistos or a.removido or a.etapa not in ABERTAS:
+                continue
+            a.ausencias += 1
+            a.saiu_da_fila = True
+            sairam.append(a.id)
+            if a.ausencias >= 2:
+                a.etapa_anterior, a.etapa, a.concluido_em = a.etapa, "concluido", agora()
     db.commit()
     return {"novos": novos, "atualizados": atualizados, "cliente_respondeu": respondeu, "sairam": sairam,
-            "primeira_leitura": primeira}
+            "conferir_resposta": conferir, "primeira_leitura": primeira}
 
 
 # ---------- BootComp ----------

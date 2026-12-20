@@ -93,6 +93,12 @@ def test_cliente_respondeu(db):
     itens[1]["Status"] = "Aguardando cliente"
     r = coleta.processar_movidesk(db, [movidesk.normalizar(i, FILA) for i in itens], "Leonardo Fonseca")
     db.refresh(a)
+    # só a data mudou: pode ser a nossa própria resposta; quem decide é o histórico (monitor)
+    assert a.etapa == "aguardando_cliente"
+    assert a.id in r["conferir_resposta"]
+    itens[1]["Status"] = "Em atendimento"
+    r = coleta.processar_movidesk(db, [movidesk.normalizar(i, FILA) for i in itens], "Leonardo Fonseca")
+    db.refresh(a)
     assert a.etapa == "novo"
     assert a.cliente_respondeu is True
     assert a.id in r["cliente_respondeu"]

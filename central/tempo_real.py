@@ -13,6 +13,10 @@ _loop: asyncio.AbstractEventLoop | None = None
 async def atender(ws: WebSocket) -> None:
     global _loop
     _loop = asyncio.get_running_loop()
+    from .main import origem_permitida
+    if not origem_permitida(ws.headers.get("origin")):
+        await ws.close(code=1008)
+        return
     await ws.accept()
     _clientes.add(ws)
     try:

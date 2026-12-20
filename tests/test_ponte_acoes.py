@@ -137,7 +137,14 @@ def test_macro_nao_repete_apos_falha_status(db):
     assert "status" in a.erro_acao
     a.status_externo = "Na fila"
     db.commit()
-    assert [x.tipo for x in regras.ao_assumir(db, a, config.carregar())] == ["status"]
+    assert regras.ao_assumir(db, a, config.carregar()) == []  # nada automático com a macro em erro
+    acao.estado = "pendente"  # "Tentar de novo": retoma só o que faltou
+    db.commit()
+    falso = MovideskFalso()
+    acoes_movidesk.executar(db, acao, _md(falso), config.carregar())
+    assert acao.estado == "feito"
+    assert "/Ticket/ApplyMacro" not in falso.chamadas
+    assert "/Ticket/JsonSaveAction" not in falso.chamadas
 
 
 def test_responder_envia_e_poe_aguardando(db):
@@ -162,7 +169,7 @@ def test_sessao_expirada_nao_conclui(db):
 
 def test_espelho_so_em_status_controlado(db):
     cfg = config.carregar()
-    a = _atendimento(db, status="Aguardando cliente", etapa="trabalhando", macro_aplicada=True,
+    a = _atendimento(db, status="Aguardando cliente", etapa="trabalhando", macro_aplicada=True, assumido=True,
                      responsavel="Leonardo Fonseca")
     assert regras.conferir_espelho(db, cfg) == []
     a.status_externo = "Na fila"
@@ -172,7 +179,7 @@ def test_espelho_so_em_status_controlado(db):
 
 def test_espelho_nao_duplica_pendente(db):
     cfg = config.carregar()
-    _atendimento(db, status="Na fila", etapa="trabalhando", macro_aplicada=True, responsavel="Leonardo Fonseca")
+    _atendimento(db, status="Na fila", etapa="trabalhando", macro_aplicada=True, assumido=True, responsavel="Leonardo Fonseca")
     regras.conferir_espelho(db, cfg)
     assert regras.conferir_espelho(db, cfg) == []
     assert db.query(AcaoMovidesk).count() == 1

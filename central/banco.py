@@ -43,3 +43,22 @@ def criar_tabelas() -> None:
     if engine is None:
         usar_banco()
     Base.metadata.create_all(engine)
+    _acrescentar_colunas()
+
+
+def _acrescentar_colunas() -> None:
+    """Banco criado por uma versão anterior: acrescenta as colunas novas (create_all não altera tabela existente)."""
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as con:
+        for tabela in Base.metadata.sorted_tables:
+            if not insp.has_table(tabela.name):
+                continue
+            existentes = {c["name"] for c in insp.get_columns(tabela.name)}
+            for coluna in tabela.columns:
+                if coluna.name in existentes:
+                    continue
+                tipo = coluna.type.compile(dialect=engine.dialect)
+                padrao = coluna.default.arg if coluna.default is not None and not callable(coluna.default.arg) else None
+                sufixo = f" DEFAULT {int(padrao) if isinstance(padrao, bool) else repr(padrao)}" if padrao is not None else ""
+                con.execute(text(f'ALTER TABLE "{tabela.name}" ADD COLUMN "{coluna.name}" {tipo}{sufixo}'))
