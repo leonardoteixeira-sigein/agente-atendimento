@@ -143,8 +143,9 @@ def detalhe(aid: str, db: Session = Depends(sessao)) -> dict:
             "categoria": a.categoria, "fila": a.fila, "status_externo": a.status_externo,
             "responsavel_externo": a.responsavel_externo, "texto_enviado": a.texto_enviado,
             "progresso": a.progresso or [], "caso_usado_id": a.caso_usado_id, "link": _link(a),
-            "acao_com_erro": acao_erro,
-            "mensagens": [{"autor": m.autor, "texto": m.texto, "criado_em": m.criado_em} for m in msgs]}
+            "acao_com_erro": acao_erro, "artefato": a.artefato or {},
+            "mensagens": [{"autor": m.autor, "canal": m.canal or "linha", "texto": m.texto, "criado_em": m.criado_em}
+                          for m in msgs]}
 
 
 def _texto(dados: dict, campo: str = "texto") -> str:
@@ -207,9 +208,31 @@ def ajuste(aid: str, dados: dict, db: Session = Depends(sessao)) -> dict:
 @app.post("/api/atendimentos/{aid}/mensagem")
 def mensagem(aid: str, dados: dict, db: Session = Depends(sessao)) -> dict:
     a = _obter(db, aid)
+    if dados.get("canal") == "artefatos":
+        return _artefato(db, a, mensagem=_texto(dados))
     db.add(Mensagem(atendimento_id=a.id, autor="voce", texto=_texto(dados)))
     db.commit()
     trabalho.pedir(db, a, "conversa", dados["texto"])
+    return {"ok": True}
+
+
+@app.post("/api/atendimentos/{aid}/artefato")
+def artefato(aid: str, dados: dict, db: Session = Depends(sessao)) -> dict:
+    """Envia o pedido (conferido ou editado pelo técnico) ao agente de artefatos, ou responde a uma pergunta dele."""
+    a = _obter(db, aid)
+    pedido = dados.get("pedido")
+    if pedido is not None and not isinstance(pedido, dict):
+        raise HTTPException(422, "Pedido inválido.")
+    return _artefato(db, a, mensagem=str(dados.get("mensagem") or "").strip(), pedido=pedido)
+
+
+def _artefato(db: Session, a: Atendimento, mensagem: str = "", pedido: dict | None = None) -> dict:
+    estado = (a.artefato or {}).get("estado")
+    if estado in trabalho.ATIVOS_ARTEFATO:
+        raise HTTPException(409, "O agente de artefatos já está trabalhando neste atendimento.")
+    if pedido is None and not (a.artefato or {}).get("pedido"):
+        raise HTTPException(422, "Não há pedido de artefato para enviar.")
+    trabalho.pedir_artefato(db, a, mensagem=mensagem, pedido=pedido)
     return {"ok": True}
 
 
@@ -361,8 +384,8 @@ def gravar_config(dados: dict, db: Session = Depends(sessao)) -> dict:
 # ---------- agente local ----------
 
 @app.get("/api/agente/trabalho", dependencies=[Depends(exigir_chave)])
-def agente_trabalho(db: Session = Depends(sessao)) -> dict:
-    return {"pacote": trabalho.pegar(db)}
+def agente_trabalho(fila: str = "", db: Session = Depends(sessao)) -> dict:
+    return {"pacote": trabalho.pegar(db, fila=fila)}
 
 
 @app.post("/api/agente/resultado", dependencies=[Depends(exigir_chave)])

@@ -2,50 +2,261 @@
   "novo": {
     "type": "object",
     "properties": {
-      "diagnostico": {"type": "string", "description": "O que está acontecendo e por quê, para o atendente."},
-      "resposta_cliente": {"type": "string", "description": "Texto pronto para o cliente, em português, com passos numerados."},
-      "confianca": {"type": "string", "enum": ["alta", "media", "baixa"]},
+      "diagnostico": {
+        "type": "string",
+        "description": "O que está acontecendo e por quê, para o atendente."
+      },
+      "resposta_cliente": {
+        "type": "string",
+        "description": "Texto pronto para o cliente, em português, com passos numerados."
+      },
+      "confianca": {
+        "type": "string",
+        "enum": [
+          "alta",
+          "media",
+          "baixa"
+        ]
+      },
       "fontes": {
         "type": "array",
         "items": {
           "type": "object",
           "properties": {
-            "tipo": {"type": "string", "enum": ["central_ajuda", "caso", "licao"]},
-            "ref": {"type": "string"}
+            "tipo": {
+              "type": "string",
+              "enum": [
+                "central_ajuda",
+                "caso",
+                "licao"
+              ]
+            },
+            "ref": {
+              "type": "string"
+            }
           },
-          "required": ["tipo", "ref"],
+          "required": [
+            "tipo",
+            "ref"
+          ],
           "additionalProperties": false
         }
       },
-      "perguntas_para_voce": {"type": "array", "items": {"type": "string"}},
+      "perguntas_para_voce": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "licao_sugerida": {
-        "type": ["object", "null"],
-        "properties": {"problema": {"type": "string"}, "solucao": {"type": "string"}},
-        "required": ["problema", "solucao"],
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "problema": {
+            "type": "string"
+          },
+          "solucao": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "problema",
+          "solucao"
+        ],
+        "additionalProperties": false
+      },
+      "pedido_artefato": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Preencha SOMENTE quando o ticket pede um relatório, script ou ajuste em artefato do Studio (customização). Senão, null. Sem dados pessoais.",
+        "properties": {
+          "sistema": {
+            "type": "string",
+            "enum": [
+              "contabil",
+              "tesouraria",
+              "compras",
+              "patrimonio",
+              "folha",
+              "tributos",
+              "procuradoria",
+              "educacao",
+              "saude",
+              "almoxarifado",
+              "contratos",
+              "rh"
+            ]
+          },
+          "entidade": {
+            "type": "string",
+            "description": "Nome da entidade do cliente como aparece no Studio, se souber."
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "relatorio",
+              "script_leitura",
+              "script_grava"
+            ]
+          },
+          "titulo": {
+            "type": "string",
+            "description": "Título curto do artefato, sem nome de cliente ou município."
+          },
+          "requisitos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Cada informação, filtro, agrupamento, total e ordenação pedidos."
+          },
+          "duvidas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ambiguidades que o técnico precisa decidir antes de construir."
+          }
+        },
+        "required": [
+          "sistema",
+          "entidade",
+          "tipo",
+          "titulo",
+          "requisitos",
+          "duvidas"
+        ],
         "additionalProperties": false
       }
     },
-    "required": ["diagnostico", "resposta_cliente", "confianca", "fontes", "perguntas_para_voce", "licao_sugerida"],
+    "required": [
+      "diagnostico",
+      "resposta_cliente",
+      "confianca",
+      "fontes",
+      "perguntas_para_voce",
+      "licao_sugerida",
+      "pedido_artefato"
+    ],
     "additionalProperties": false
   },
-  "ajuste": {"$ref_tipo": "novo"},
+  "ajuste": {
+    "$ref_tipo": "novo"
+  },
   "conversa": {
     "type": "object",
     "properties": {
-      "resposta": {"type": "string", "description": "Resposta curta ao atendente, no chat do atendimento."},
-      "resposta_cliente": {"type": ["string", "null"], "description": "Nova versão da resposta ao cliente, se o atendente pediu mudança; senão null."}
+      "resposta": {
+        "type": "string",
+        "description": "Resposta curta ao atendente, no chat do atendimento."
+      },
+      "resposta_cliente": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Nova versão da resposta ao cliente, se o atendente pediu mudança; senão null."
+      }
     },
-    "required": ["resposta", "resposta_cliente"],
+    "required": [
+      "resposta",
+      "resposta_cliente"
+    ],
     "additionalProperties": false
   },
   "licao": {
     "type": "object",
     "properties": {
-      "problema": {"type": "string"},
-      "solucao": {"type": "string"},
-      "linha": {"type": "string", "enum": ["contabil", "tesouraria", "planejamento", "prestacao"]}
+      "problema": {
+        "type": "string"
+      },
+      "solucao": {
+        "type": "string"
+      },
+      "linha": {
+        "type": "string",
+        "enum": [
+          "contabil",
+          "tesouraria",
+          "planejamento",
+          "prestacao"
+        ]
+      }
     },
-    "required": ["problema", "solucao", "linha"],
+    "required": [
+      "problema",
+      "solucao",
+      "linha"
+    ],
+    "additionalProperties": false
+  },
+  "artefato": {
+    "type": "object",
+    "properties": {
+      "situacao": {
+        "type": "string",
+        "enum": [
+          "pergunta",
+          "concluido",
+          "erro"
+        ],
+        "description": "pergunta = parou e precisa do técnico; concluido = entregou; erro = não conseguiu."
+      },
+      "mensagem": {
+        "type": "string",
+        "description": "Resumo curto para o técnico, em português."
+      },
+      "perguntas": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch demanda/... (vazio se ainda não criou)."
+      },
+      "pr_url": {
+        "type": "string",
+        "description": "Link do PR ou, se o PR não abriu, o link de comparação."
+      },
+      "artefatos": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "nome": {
+              "type": "string"
+            },
+            "link": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "nome",
+            "link"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "conferencia": {
+        "type": "string",
+        "description": "Veredito e resumo da conferencia.md (sem dados de cliente)."
+      }
+    },
+    "required": [
+      "situacao",
+      "mensagem",
+      "perguntas",
+      "branch",
+      "pr_url",
+      "artefatos",
+      "conferencia"
+    ],
     "additionalProperties": false
   }
 }

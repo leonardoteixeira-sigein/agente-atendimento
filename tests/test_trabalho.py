@@ -5,7 +5,8 @@ from central.modelos import AcaoMovidesk, Atendimento, Caso, Mensagem, Pacote
 
 RESULTADO_OK = {"diagnostico": "Bloqueio separado da reserva.", "resposta_cliente": "Olá!\n\n1. Faça X.",
                 "confianca": "alta", "fontes": [{"tipo": "central_ajuda", "ref": "contabil/03"}],
-                "perguntas_para_voce": [], "licao_sugerida": None}
+                "perguntas_para_voce": [], "licao_sugerida": None,
+                "pedido_artefato": None}
 
 
 def _atendimento(db, titulo="Saldo bloqueado após anular reserva de dotação", linha="contabil", **k):

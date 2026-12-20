@@ -70,3 +70,11 @@ def metricas(db: Session) -> dict:
                         "minutos_ate_rascunho": round(minutos, 1) if minutos is not None else None,
                         "tem_casos": casos is not None}
     return saida
+
+
+@lru_cache(maxsize=None)
+def perfil_artefatos() -> dict:
+    """O agente de artefatos roda na pasta do artefatos-betha (com o CLAUDE.md dele); a Central acrescenta só como
+    trabalhar por ela: navegador da Central, parar para perguntar e devolver o JSON do contrato."""
+    return {"linha": "artefatos", "nome": "Agente de artefatos",
+            "instrucoes": (PASTA / "artefatos_central.md").read_text(encoding="utf-8").strip()}

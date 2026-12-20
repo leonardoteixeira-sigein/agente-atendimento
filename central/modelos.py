@@ -59,6 +59,9 @@ class Atendimento(Base):
     erro_acao: Mapped[str] = mapped_column(Text, default="")
     texto_enviado: Mapped[str] = mapped_column(Text, default="")
     progresso: Mapped[list] = mapped_column(JSON, default=list)
+    # agente de artefatos: {pedido, estado (sugerido|na_fila|trabalhando|pergunta|concluido|erro), sessao, branch,
+    # pr_url, artefatos, conferencia, mensagem}
+    artefato: Mapped[dict] = mapped_column(JSON, default=dict)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
     rascunho_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -69,7 +72,8 @@ class Mensagem(Base):
     __tablename__ = "mensagens"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     atendimento_id: Mapped[str] = mapped_column(String(12), index=True)
-    autor: Mapped[str] = mapped_column(String(10))  # voce | agente
+    autor: Mapped[str] = mapped_column(String(10))  # voce | agente | artefatos
+    canal: Mapped[str] = mapped_column(String(10), default="linha")  # linha | artefatos
     texto: Mapped[str] = mapped_column(Text)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
@@ -95,7 +99,7 @@ class Pacote(Base):
     __tablename__ = "pacotes"
     id: Mapped[str] = mapped_column(String(12), primary_key=True, default=_uuid)
     atendimento_id: Mapped[str] = mapped_column(String(12), index=True)
-    tipo: Mapped[str] = mapped_column(String(10))  # novo | ajuste | conversa | licao
+    tipo: Mapped[str] = mapped_column(String(10))  # novo | ajuste | conversa | licao | artefato
     estado: Mapped[str] = mapped_column(String(10), default="pendente")  # pendente | pego | feito | erro
     conteudo: Mapped[dict] = mapped_column(JSON, default=dict)
     resultado: Mapped[dict | None] = mapped_column(JSON, nullable=True)
