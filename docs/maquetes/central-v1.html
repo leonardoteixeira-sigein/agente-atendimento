@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Central de Atendimentos — maquete v1</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --panel:#fff; --line:#e3e7ee; --text:#1d2633; --muted:#6b7686;
+    --nav:#14213d; --nav2:#1f2f52; --accent:#2563eb; --accent-soft:#e8efff;
+    --cont:#2563eb; --tes:#0f9d6b; --plan:#7c3aed; --prest:#d97706;
+    --ok:#16a34a; --warn:#d97706; --bad:#dc2626;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,Arial,sans-serif;color:var(--text);background:var(--bg);font-size:14px}
+  .app{display:flex;min-height:100vh}
+  /* barra lateral */
+  .side{width:220px;background:var(--nav);color:#cdd6e6;display:flex;flex-direction:column;padding:18px 12px;gap:4px;flex-shrink:0}
+  .brand{color:#fff;font-weight:700;font-size:16px;padding:4px 10px 18px;display:flex;gap:10px;align-items:center}
+  .brand .logo{width:30px;height:30px;border-radius:8px;background:var(--accent);display:grid;place-items:center;font-size:14px}
+  .navitem{padding:9px 12px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+  .navitem:hover{background:var(--nav2)}
+  .navitem.on{background:var(--accent);color:#fff}
+  .navitem .n{background:rgba(255,255,255,.15);border-radius:10px;padding:0 8px;font-size:12px}
+  .side .sep{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7f8ca6;padding:16px 12px 6px}
+  .ponte{font-size:12px;padding:6px 12px;display:flex;align-items:center;gap:8px}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .side .foot{margin-top:auto;font-size:12px;color:#7f8ca6;padding:10px 12px}
+  /* conteúdo */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .top{background:var(--panel);border-bottom:1px solid var(--line);padding:12px 24px;display:flex;align-items:center;gap:16px}
+  .top h1{font-size:18px;margin:0;font-weight:600}
+  .top .search{flex:1;max-width:420px;margin-left:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--muted);background:#fafbfc}
+  .avatar{width:32px;height:32px;border-radius:50%;background:#dbe4f5;display:grid;place-items:center;font-weight:600;color:var(--nav)}
+  .page{padding:20px 24px;display:none}
+  .page.on{display:block}
+  .note{background:#fffbea;border:1px solid #f3e3a1;color:#6b5a14;border-radius:8px;padding:8px 12px;font-size:12.5px;margin-bottom:16px}
+  /* filtros e KPIs */
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+  .chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer}
+  .chip.on{background:var(--accent-soft);border-color:#bcd0ff;color:var(--accent);font-weight:600}
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:18px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .kpi .v{font-size:24px;font-weight:700}
+  .kpi .l{color:var(--muted);font-size:12px}
+  /* quadro */
+  .board{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:12px;align-items:start}
+  .col{background:#eceff4;border-radius:10px;padding:10px}
+  .col h3{font-size:12.5px;margin:2px 4px 10px;display:flex;justify-content:space-between;color:#3b4656;text-transform:uppercase;letter-spacing:.04em}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 11px;margin-bottom:9px;cursor:pointer;border-left:4px solid var(--cont)}
+  .card:hover{box-shadow:0 2px 8px rgba(20,33,61,.08)}
+  .card .row{display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .card .t{font-weight:600;margin:6px 0 4px;font-size:13px;line-height:1.3}
+  .card .s{color:var(--muted);font-size:12px}
+  .src{font-size:10.5px;font-weight:700;border-radius:4px;padding:1px 6px;letter-spacing:.03em}
+  .src.md{background:#e6f0ff;color:#1e4fbf}
+  .src.bc{background:#e8f8f1;color:#0b7a52}
+  .tag{font-size:11px;border-radius:4px;padding:1px 6px;background:#f1f3f7;color:#46536a}
+  .sla{font-size:11px;font-weight:600}
+  .sla.r{color:var(--bad)} .sla.w{color:var(--warn)} .sla.g{color:var(--muted)}
+  .agent{display:flex;align-items:center;gap:6px;font-size:12px;color:#3b4656;margin-top:7px}
+  .ag{width:20px;height:20px;border-radius:6px;color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
+  .bar{height:4px;background:#e8ebf1;border-radius:4px;margin-top:7px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:var(--accent)}
+  .conf{font-size:11px;font-weight:600;color:var(--ok)}
+  /* atendimento */
+  .crumbs{color:var(--muted);font-size:12.5px;margin-bottom:10px}
+  .crumbs a{color:var(--accent);cursor:pointer}
+  .att{display:grid;grid-template-columns:1fr 1.25fr 300px;gap:14px;align-items:start}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+  .box h4{margin:0;padding:12px 14px;border-bottom:1px solid var(--line);font-size:13px;display:flex;justify-content:space-between;align-items:center}
+  .box .in{padding:12px 14px}
+  .msg{border-radius:9px;padding:9px 11px;margin-bottom:10px;font-size:13px;line-height:1.45}
+  .msg.cli{background:#f3f5f9}
+  .msg.voc{background:var(--accent-soft)}
+  .msg .who{font-size:11.5px;color:var(--muted);margin-bottom:3px}
+  .diag{background:#f6f9ff;border:1px solid #d9e5ff;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5;margin-bottom:12px}
+  textarea{width:100%;min-height:190px;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;font-size:13px;line-height:1.5;resize:vertical}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;font-weight:500}
+  .btn.p{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.g{background:#ecfdf3;border-color:#b8ebcb;color:#0b6b37}
+  .fonte{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
+  .fonte:last-child{border-bottom:0}
+  .fonte .ic{width:22px;height:22px;border-radius:6px;background:#eef2f8;display:grid;place-items:center;font-size:11px;flex-shrink:0}
+  .kv{display:grid;grid-template-columns:110px 1fr;gap:6px 8px;font-size:12.5px}
+  .kv span:nth-child(odd){color:var(--muted)}
+  .chat input{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px}
+  .pill{display:inline-block;font-size:11px;border-radius:999px;padding:2px 8px;background:#eef2f8;margin:2px 4px 2px 0}
+  /* agentes */
+  .agents{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .acard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;border-top:4px solid var(--cont)}
+  .acard .hd{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+  .acard .big{width:44px;height:44px;border-radius:10px;color:#fff;font-weight:700;display:grid;place-items:center;font-size:16px}
+  .acard h3{margin:0;font-size:15px}
+  .acard .sub{color:var(--muted);font-size:12.5px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+  .stat{background:#f6f8fb;border-radius:8px;padding:8px 10px}
+  .stat b{font-size:17px;display:block}
+  .stat span{font-size:11.5px;color:var(--muted)}
+  .skills{margin-top:8px}
+  .skills .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:8px 0 4px}
+  /* base */
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+  th{background:#f6f8fb;font-size:12px;color:var(--muted);font-weight:600}
+  .cf{font-weight:600;font-size:12px}
+  .cf.a{color:var(--ok)} .cf.m{color:var(--warn)} .cf.b{color:var(--muted)}
+  /* como funciona */
+  .flow{display:grid;grid-template-columns:1fr 60px 1.2fr 60px 1fr;align-items:center;gap:0}
+  .fbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .fbox h5{margin:0 0 8px;font-size:14px}
+  .fbox ul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.6;color:#3b4656}
+  .arrow{text-align:center;color:var(--muted);font-size:22px}
+  .arrow small{display:block;font-size:10.5px}
+  .steps{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:22px}
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12.5px;line-height:1.45}
+  .step b{display:block;color:var(--accent);font-size:12px;margin-bottom:4px}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">CA</div>Central de Atendimentos</div>
+    <div class="navitem on" data-p="painel">Painel <span class="n">23</span></div>
+    <div class="navitem" data-p="atendimento">Atendimento aberto</div>
+    <div class="navitem" data-p="agentes">Agentes</div>
+    <div class="navitem" data-p="base">Base de conhecimento <span class="n">5</span></div>
+    <div class="navitem" data-p="como">Como funciona</div>
+    <div class="sep">Conexões</div>
+    <div class="ponte"><span class="dot" style="background:var(--ok)"></span>Movidesk · lido há 2 min</div>
+    <div class="ponte"><span class="dot" style="background:var(--ok)"></span>BootComp · lido há 30 s</div>
+    <div class="ponte"><span class="dot" style="background:var(--ok)"></span>Claude · pronto</div>
+    <div class="foot">Maquete v1 · dados fictícios</div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <h1 id="titulo">Painel de atendimentos</h1>
+      <div class="search">Buscar ticket, entidade ou assunto…</div>
+      <div class="avatar">LT</div>
+    </div>
+
+    <!-- ================= PAINEL ================= -->
+    <section class="page on" id="painel">
+      <div class="note">Maquete para discutir o desenho. Nada aqui está ligado de verdade. Clique num cartão para ver a tela do atendimento.</div>
+      <div class="filters">
+        <span class="chip on">Todos</span><span class="chip">Movidesk</span><span class="chip">BootComp</span>
+        <span style="width:12px"></span>
+        <span class="chip on">Todas as linhas</span><span class="chip">Contábil</span><span class="chip">Tesouraria</span><span class="chip">Planejamento</span><span class="chip">Prestação de contas</span>
+        <span style="margin-left:auto" class="chip">Meus atendimentos ▾</span>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="v">7</div><div class="l">Novos na fila</div></div>
+        <div class="kpi"><div class="v" style="color:var(--accent)">4</div><div class="l">Esperando sua revisão</div></div>
+        <div class="kpi"><div class="v" style="color:var(--bad)">2</div><div class="l">Prazo em risco</div></div>
+        <div class="kpi"><div class="v">18</div><div class="l">Respondidos hoje</div></div>
+        <div class="kpi"><div class="v" style="color:var(--ok)">41%</div><div class="l">Resolvidos pela base, sem IA</div></div>
+      </div>
+
+      <div class="board">
+        <div class="col"><h3>Novos <span>7</span></h3>
+          <div class="card" style="border-left-color:var(--cont)">
+            <div class="row"><span class="src md">MOVIDESK #71342</span><span class="sla r">vence em 40 min</span></div>
+            <div class="t">Erro ao estornar empenho com liquidação parcial</div>
+            <div class="row"><span class="tag">Contábil</span><span class="s">Pref. Mun. Exemplo</span></div>
+          </div>
+          <div class="card" style="border-left-color:var(--tes)">
+            <div class="row"><span class="src bc">BOOTCOMP</span><span class="sla g">há 5 min</span></div>
+            <div class="t">Arquivo de retorno CNAB240 não baixa pagamentos</div>
+            <div class="row"><span class="tag">Tesouraria</span><span class="s">Câmara de Exemplo</span></div>
+          </div>
+          <div class="card" style="border-left-color:var(--prest)">
+            <div class="row"><span class="src md">MOVIDESK #71338</span><span class="sla w">vence hoje</span></div>
+            <div class="t">Validação do e-Sfinge recusando natureza de receita</div>
+            <div class="row"><span class="tag">Prestação de contas</span><span class="s">Fundo Mun. Saúde</span></div>
+          </div>
+        </div>
+
+        <div class="col"><h3>Agente trabalhando <span>3</span></h3>
+          <div class="card" style="border-left-color:var(--tes)">
+            <div class="row"><span class="src md">MOVIDESK #71330</span><span class="sla g">vence amanhã</span></div>
+            <div class="t">Conciliação bancária com diferença após anulação</div>
+            <div class="agent"><span class="ag" style="background:var(--tes)">TS</span>Agente Tesouraria · lendo o ticket</div>
+            <div class="bar"><i style="width:45%"></i></div>
+          </div>
+          <div class="card" style="border-left-color:var(--plan)">
+            <div class="row"><span class="src bc">BOOTCOMP</span><span class="sla g">há 12 min</span></div>
+            <div class="t">Como copiar as peças da LOA para o novo exercício?</div>
+            <div class="agent"><span class="ag" style="background:var(--plan)">PL</span>Agente Planejamento · consultando a central de ajuda</div>
+            <div class="bar"><i style="width:70%"></i></div>
+          </div>
+        </div>
+
+        <div class="col"><h3>Sua revisão <span>4</span></h3>
+          <div class="card abrir" style="border-left-color:var(--cont)">
+            <div class="row"><span class="src md">MOVIDESK #71311</span><span class="sla w">vence em 3 h</span></div>
+            <div class="t">Bloqueio de dotação não libera após anulação da reserva</div>
+            <div class="agent"><span class="ag" style="background:var(--cont)">CT</span>Agente Contábil · rascunho pronto</div>
+            <div class="row" style="margin-top:6px"><span class="conf">Confiança alta · 3 casos iguais</span></div>
+          </div>
+          <div class="card" style="border-left-color:var(--tes)">
+            <div class="row"><span class="src bc">BOOTCOMP</span><span class="sla g">há 20 min</span></div>
+            <div class="t">Pagamento de despesa extra sem baixa no banco</div>
+            <div class="agent"><span class="ag" style="background:var(--tes)">TS</span>Agente Tesouraria · rascunho pronto</div>
+            <div class="row" style="margin-top:6px"><span class="conf" style="color:var(--warn)">Confiança média · conferir</span></div>
+          </div>
+        </div>
+
+        <div class="col"><h3>Aguardando cliente <span>6</span></h3>
+          <div class="card" style="border-left-color:var(--cont)">
+            <div class="row"><span class="src md">MOVIDESK #71290</span><span class="sla g">respondido há 1 d</span></div>
+            <div class="t">Relatório do Anexo 12 com saldo divergente</div>
+            <div class="row"><span class="tag">Contábil</span><span class="s">aguardando retorno</span></div>
+          </div>
+          <div class="card" style="border-left-color:var(--cont);border-left-width:4px">
+            <div class="row"><span class="src md">MOVIDESK #71275</span><span class="sla" style="color:var(--accent)">● cliente respondeu</span></div>
+            <div class="t">Inscrição de restos a pagar não processados</div>
+            <div class="row"><span class="tag">Contábil</span><span class="s">volta para a fila</span></div>
+          </div>
+        </div>
+
+        <div class="col"><h3>Concluídos hoje <span>18</span></h3>
+          <div class="card" style="border-left-color:var(--tes);opacity:.8">
+            <div class="row"><span class="src md">MOVIDESK #71260</span><span class="sla g">09:42</span></div>
+            <div class="t">Remessa OBN600 rejeitada pelo banco</div>
+            <div class="row"><span class="tag">Tesouraria</span><span class="s">✓ virou aprendizado</span></div>
+          </div>
+          <div class="card" style="border-left-color:var(--cont);opacity:.8">
+            <div class="row"><span class="src bc">BOOTCOMP</span><span class="sla g">09:15</span></div>
+            <div class="t">Onde emitir o balancete de verificação?</div>
+            <div class="row"><span class="tag">Contábil</span><span class="s">✓ resolvido pela base</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ATENDIMENTO ================= -->
+    <section class="page" id="atendimento">
+      <div class="crumbs"><a data-go="painel">Painel</a> › Movidesk #71311 · Contábil · Pref. Mun. Exemplo</div>
+      <div class="att">
+        <div class="box">
+          <h4>Histórico do ticket <span class="src md">MOVIDESK</span></h4>
+          <div class="in">
+            <div class="msg cli"><div class="who">Cliente · ontem 16:20</div>Fiz a anulação da reserva de dotação, mas o valor continua bloqueado na dotação e não consigo empenhar. Já tentei atualizar a tela.</div>
+            <div class="msg cli"><div class="who">Cliente · hoje 08:05</div>Segue print da tela de bloqueios. (anexo: bloqueio.png)</div>
+            <div class="msg voc"><div class="who">Central · saudação automática da macro</div>Olá! Recebemos seu chamado e já estamos analisando.</div>
+          </div>
+        </div>
+
+        <div class="box">
+          <h4><span style="display:flex;gap:8px;align-items:center"><span class="ag" style="background:var(--cont)">CT</span>Agente Contábil</span><span class="conf">Confiança alta</span></h4>
+          <div class="in">
+            <div class="diag"><b>Diagnóstico.</b> A anulação foi feita na reserva, mas o bloqueio da dotação é um registro separado e continua ativo. Precisa desbloquear em Execução › Bloqueios e desbloqueios.</div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Resposta para o cliente (edite à vontade: o que você mudar, eu aprendo)</div>
+            <textarea>Olá!
+
+A anulação da reserva não desfaz o bloqueio da dotação: são dois registros diferentes. Para liberar o saldo:
+
+1. Acesse Execução › Bloqueios e desbloqueios.
+2. Localize o bloqueio da dotação informada.
+3. Clique em Desbloquear e informe o valor.
+
+Depois disso o saldo fica disponível para empenho. Qualquer dúvida, estamos à disposição.</textarea>
+            <div class="btns">
+              <button class="btn p">Enviar ao cliente</button>
+              <button class="btn">Salvar sem enviar</button>
+              <button class="btn">Pedir ajuste ao agente</button>
+              <button class="btn g">Guardar como aprendizado</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="box"><h4>Dados do ticket</h4>
+            <div class="in kv">
+              <span>Origem</span><span>Movidesk · Contábil - Fila</span>
+              <span>Status lá</span><span>Em atendimento</span>
+              <span>Entidade</span><span>Pref. Mun. Exemplo</span>
+              <span>Categoria</span><span>Execução orçamentária</span>
+              <span>Prazo</span><span style="color:var(--warn);font-weight:600">hoje 13:30</span>
+              <span>Dificuldade</span><span>2 de 5</span>
+            </div>
+          </div>
+          <div class="box"><h4>De onde veio a resposta</h4>
+            <div class="in">
+              <div class="fonte"><span class="ic">📘</span><div><b>Central de ajuda Betha</b><br>Contábil › Bloqueios e desbloqueios</div></div>
+              <div class="fonte"><span class="ic">✓</span><div><b>3 casos resolvidos parecidos</b><br>#70988, #71102, chat 12/12 · aprovados sem correção</div></div>
+              <div class="fonte"><span class="ic">💡</span><div><b>Sua lição</b><br>“Anular reserva não desfaz bloqueio”</div></div>
+            </div>
+          </div>
+          <div class="box chat"><h4>Conversar com o agente</h4>
+            <div class="in">
+              <div class="msg voc" style="font-size:12.5px">Confere se o cliente usa bloqueio por fonte também?</div>
+              <input placeholder="Escreva para o agente…">
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= AGENTES ================= -->
+    <section class="page" id="agentes">
+      <div class="note">Um agente por linha de atendimento. Cada um tem habilidades, base própria e números reais de desempenho (sem nível ou XP).</div>
+      <div class="agents">
+        <div class="acard" style="border-top-color:var(--cont)">
+          <div class="hd"><div class="big" style="background:var(--cont)">CT</div><div><h3>Agente Contábil</h3><div class="sub">Escrituração, execução, encerramento e relatórios</div></div></div>
+          <div class="stats"><div class="stat"><b>214</b><span>casos resolvidos</span></div><div class="stat"><b>87%</b><span>aprovados sem correção</span></div><div class="stat"><b>6 min</b><span>tempo até o rascunho</span></div></div>
+          <div class="skills"><div class="lbl">Habilidades</div>
+            <span class="pill">Empenho e liquidação</span><span class="pill">Bloqueios e reservas</span><span class="pill">Restos a pagar</span><span class="pill">Encerramento do exercício</span><span class="pill">Anexos da 4.320</span><span class="pill">Scripts e relatórios BFC</span>
+            <div class="lbl">Consulta</div><span class="pill">Central de ajuda Contábil</span><span class="pill">Casos resolvidos</span><span class="pill">Artefatos do Studio</span></div>
+        </div>
+        <div class="acard" style="border-top-color:var(--tes)">
+          <div class="hd"><div class="big" style="background:var(--tes)">TS</div><div><h3>Agente Tesouraria</h3><div class="sub">Pagamentos, conciliação, remessas e retornos</div></div></div>
+          <div class="stats"><div class="stat"><b>132</b><span>casos resolvidos</span></div><div class="stat"><b>81%</b><span>aprovados sem correção</span></div><div class="stat"><b>8 min</b><span>tempo até o rascunho</span></div></div>
+          <div class="skills"><div class="lbl">Habilidades</div>
+            <span class="pill">CNAB240 / OBN600</span><span class="pill">Conciliação bancária</span><span class="pill">Despesa extra</span><span class="pill">Pagamento de empenho</span>
+            <div class="lbl">Consulta</div><span class="pill">Central de ajuda Tesouraria</span><span class="pill">Casos resolvidos</span></div>
+        </div>
+        <div class="acard" style="border-top-color:var(--plan)">
+          <div class="hd"><div class="big" style="background:var(--plan)">PL</div><div><h3>Agente Planejamento</h3><div class="sub">PPA, LDO, LOA e virada de exercício</div></div></div>
+          <div class="stats"><div class="stat"><b>58</b><span>casos resolvidos</span></div><div class="stat"><b>79%</b><span>aprovados sem correção</span></div><div class="stat"><b>7 min</b><span>tempo até o rascunho</span></div></div>
+          <div class="skills"><div class="lbl">Habilidades</div><span class="pill">Cópia de peças</span><span class="pill">Créditos adicionais</span><span class="pill">Scripts de planejamento</span></div>
+        </div>
+        <div class="acard" style="border-top-color:var(--prest)">
+          <div class="hd"><div class="big" style="background:var(--prest)">PC</div><div><h3>Agente Prestação de contas</h3><div class="sub">e-Sfinge, SIM-AM, SIOPE, SIOPS, EFD-Reinf</div></div></div>
+          <div class="stats"><div class="stat"><b>41</b><span>casos resolvidos</span></div><div class="stat"><b>74%</b><span>aprovados sem correção</span></div><div class="stat"><b>9 min</b><span>tempo até o rascunho</span></div></div>
+          <div class="skills"><div class="lbl">Habilidades</div><span class="pill">e-Sfinge</span><span class="pill">SIOPE / SIOPS</span><span class="pill">EFD-Reinf</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= BASE ================= -->
+    <section class="page" id="base">
+      <div class="filters"><span class="chip on">Para revisar (5)</span><span class="chip">Todos</span><span class="chip">Contábil</span><span class="chip">Tesouraria</span><span style="margin-left:auto" class="btn">+ Escrever um caso</span></div>
+      <table>
+        <tr><th>Problema</th><th>Solução aprendida</th><th>Linha</th><th>De onde veio</th><th>Confiança</th><th>Usado</th></tr>
+        <tr><td>Saldo continua bloqueado após anular reserva</td><td>Bloqueio é registro separado: desbloquear em Execução › Bloqueios e desbloqueios.</td><td>Contábil</td><td>Sua correção no #71102</td><td><span class="cf a">Alta</span></td><td>9×</td></tr>
+        <tr><td>Retorno CNAB240 não baixa pagamento</td><td>Conferir o convênio e o layout do banco no cadastro da conta antes de reimportar.</td><td>Tesouraria</td><td>Resposta aprovada · chat 15/12</td><td><span class="cf m">Média</span></td><td>3×</td></tr>
+        <tr><td>e-Sfinge recusa natureza de receita</td><td>Verificar o desdobramento ativo no exercício e a tabela de-para do TCE.</td><td>Prestação</td><td>Central de ajuda</td><td><span class="cf b">Baixa</span></td><td>1×</td></tr>
+        <tr><td>Despesa extra paga sem baixa no banco</td><td>Anular o pagamento extra e refazer com a conta bancária correta.</td><td>Tesouraria</td><td>Você ensinou no chat do agente</td><td><span class="cf m">Média</span></td><td>2×</td></tr>
+      </table>
+      <p style="color:var(--muted);font-size:12.5px;margin-top:10px">Tudo é guardado sem dados pessoais (CPF, CNPJ, e-mails, nomes de clientes são removidos antes de virar conhecimento).</p>
+    </section>
+
+    <!-- ================= COMO FUNCIONA ================= -->
+    <section class="page" id="como">
+      <div class="flow">
+        <div class="fbox"><h5>Seu navegador (Chrome)</h5><ul><li>Extensão da Central instalada uma vez</li><li>Usa a sua sessão já logada no Movidesk e no BootComp</li><li>Lê filas, tickets e chats</li><li>Executa as ações que você aprovar: macro, status, resposta</li></ul></div>
+        <div class="arrow">⇄<small>pedidos e respostas</small></div>
+        <div class="fbox" style="border-color:#bcd0ff"><h5>Central de Atendimentos (servidor da empresa)</h5><ul><li>Painel único dos dois canais</li><li>Motor de casos resolvidos: responde sem IA quando já viu o caso</li><li>Agentes por linha, com as habilidades e a base de cada um</li><li>Limpeza de dados pessoais (LGPD)</li><li>Registro de tudo que você aprovou ou corrigiu</li></ul></div>
+        <div class="arrow">⇄<small>quando precisa pensar</small></div>
+        <div class="fbox"><h5>Claude (o motor)</h5><ul><li>Analisa o ticket como o agente da linha</li><li>Consulta a central de ajuda Betha e os casos</li><li>Escreve o diagnóstico e o rascunho</li><li>Transforma suas correções em aprendizado</li></ul></div>
+      </div>
+      <div class="steps">
+        <div class="step"><b>1. Chega</b>Ticket novo no Movidesk ou chat no BootComp aparece em “Novos”.</div>
+        <div class="step"><b>2. Triagem</b>A Central identifica a linha e passa ao agente certo.</div>
+        <div class="step"><b>3. Base primeiro</b>Já resolvemos igual? Rascunho pronto, sem gastar IA.</div>
+        <div class="step"><b>4. Agente</b>Se não, o Claude analisa como especialista da linha.</div>
+        <div class="step"><b>5. Você decide</b>Edita, envia ou pede ajuste. Nada sai sem seu clique.</div>
+        <div class="step"><b>6. Aprende</b>O que você enviou ou corrigiu vira caso resolvido.</div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+  const titulos={painel:"Painel de atendimentos",atendimento:"Atendimento",agentes:"Agentes",base:"Base de conhecimento",como:"Como funciona"};
+  function ir(p){
+    document.querySelectorAll('.page').forEach(s=>s.classList.toggle('on',s.id===p));
+    document.querySelectorAll('.navitem').forEach(n=>n.classList.toggle('on',n.dataset.p===p));
+    document.getElementById('titulo').textContent=titulos[p];
+    window.scrollTo(0,0);
+  }
+  document.querySelectorAll('.navitem').forEach(n=>n.onclick=()=>ir(n.dataset.p));
+  document.querySelectorAll('.card').forEach(c=>c.onclick=()=>ir('atendimento'));
+  document.querySelectorAll('[data-go]').forEach(a=>a.onclick=()=>ir(a.dataset.go));
+  document.querySelectorAll('.filters').forEach(f=>f.querySelectorAll('.chip').forEach(ch=>ch.onclick=()=>ch.classList.toggle('on')));
+</script>
+</body>
+</html>
