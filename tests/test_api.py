@@ -173,3 +173,27 @@ def test_teste_atendimento_vai_ao_agente_sem_acao_no_movidesk(cliente):
     assert db.get(Atendimento, r["id"]).etapa == "trabalhando"
     assert db.query(Pacote).count() == 1
     assert db.query(AcaoMovidesk).count() == 0
+
+
+def test_ponte_ida_e_volta_pelas_rotas(cliente, chave, monkeypatch):
+    import threading
+
+    from central import ponte
+    p = ponte.Ponte()
+    monkeypatch.setattr(ponte, "movidesk", p)
+    resultado = {}
+    t = threading.Thread(target=lambda: resultado.update(p.requisitar("GET", "/Ticket/Json?x=1", None, timeout=10)))
+    t.start()
+    h = {"Authorization": f"Bearer {chave}"}
+    pedidos = []
+    for _ in range(50):
+        pedidos = cliente.get("/api/extensao/pedidos", headers=h).json()["pedidos"]
+        if pedidos:
+            break
+        threading.Event().wait(0.05)
+    assert pedidos[0]["caminho"] == "/Ticket/Json?x=1"
+    cliente.post("/api/extensao/respostas", headers=h,
+                 json={"respostas": [{"id": pedidos[0]["id"], "status": 200, "texto": "{}"}]})
+    t.join(5)
+    assert resultado == {"status": 200, "texto": "{}"}
+    assert p.conectada()

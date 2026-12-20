@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+  body{font-family:"Segoe UI",system-ui,Arial,sans-serif;font-size:13px;width:320px;margin:0;color:#1d2633}
+  header{background:#14213d;color:#fff;padding:12px 14px;font-weight:600}
+  main{padding:12px 14px}
+  label{display:block;color:#6b7686;font-size:12px;margin:8px 0 4px}
+  input{width:100%;box-sizing:border-box;border:1px solid #e3e7ee;border-radius:8px;padding:7px 9px;font:inherit}
+  button{margin-top:10px;border:1px solid #2563eb;background:#2563eb;color:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
+  .linha{display:flex;align-items:center;gap:8px;margin:6px 0}
+  .dot{width:8px;height:8px;border-radius:50%;background:#94a3b8;flex-shrink:0}
+  .erro{color:#b91c1c;font-size:12px;margin-top:8px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>Central de Atendimentos</header>
+<main>
+  <label for="chave">Chave da Central (em Configurações)</label>
+  <input id="chave" placeholder="cole aqui">
+  <label for="central">Endereço da Central</label>
+  <input id="central" placeholder="http://127.0.0.1:8000">
+  <button id="salvar">Salvar e testar</button>
+  <div style="margin-top:12px">
+    <div class="linha"><i class="dot" id="d-central"></i><span id="t-central">Central</span></div>
+    <div class="linha"><i class="dot" id="d-md"></i><span id="t-md">Movidesk</span></div>
+    <div class="linha"><i class="dot" id="d-bc"></i><span id="t-bc">BootComp</span></div>
+  </div>
+  <div class="erro" id="erro"></div>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>
