@@ -17,7 +17,8 @@ TERMOS = {
                      "programa", "metas"),
     "prestacao": ("sfinge", "sim-am", "siope", "siops", "reinf", "siconfi", "tce", "prestac"),
 }
-_PALAVRA_CURTA = {"ppa", "ldo", "loa", "obn", "tce"}  # siglas: só como palavra inteira
+PESO = {"prestacao": 2}  # nomes de obrigações (e-Sfinge, SIOPE, Reinf...) são sinal forte
+_PALAVRA_CURTA ={"ppa", "ldo", "loa", "obn", "tce"}  # siglas: só como palavra inteira
 
 PALAVRAS_DIFICEIS = ("implanta", "migra", "integra", "erro", "rejeit", "falha", "inconsist", "bloque", "reinf",
                      "siope", "siops", "sfinge")
@@ -40,7 +41,7 @@ def linha_de(titulo: str, categoria: str, descricao: str, fila: str) -> str:
     extra = normalizar(categoria)
     pontos = {}
     for linha, termos in TERMOS.items():
-        p = sum(_conta(texto, t) for t in termos)
+        p = sum(_conta(texto, t) for t in termos) * PESO.get(linha, 1)
         if any(t in extra for t in termos[-2:]) or linha in extra:
             p += 3
         pontos[linha] = p
