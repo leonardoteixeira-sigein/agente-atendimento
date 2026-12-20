@@ -31,11 +31,13 @@ def _conta(texto: str, termo: str) -> int:
 
 
 def linha_de(titulo: str, categoria: str, descricao: str, fila: str) -> str:
-    """Linha pela contagem de termos; categoria ou fila com o nome da linha somam 3. Empate ou nada = sem_linha."""
+    """Linha pela contagem de termos; categoria com o nome da linha soma 3. Empate ou nada = sem_linha.
+
+    A fila não conta: a fila do time se chama "Contábil - Fila de atendimento" e recebe tickets de todas as linhas."""
     texto = " " + normalizar(f"{titulo} {descricao}") + " "
     for ch in ",.;:!?()/\n\t":
         texto = texto.replace(ch, " ")
-    extra = normalizar(f"{categoria} {fila}")
+    extra = normalizar(categoria)
     pontos = {}
     for linha, termos in TERMOS.items():
         p = sum(_conta(texto, t) for t in termos)
