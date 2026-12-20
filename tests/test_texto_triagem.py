@@ -42,3 +42,8 @@ def test_sinonimo():
 def test_dificuldade_faixa():
     assert triagem.dificuldade("Dúvida", "", "como faço") == 1
     assert 3 <= triagem.dificuldade("Erro na implantação", "", "") <= 5
+
+
+def test_empate_decidido_pelo_titulo():
+    assert triagem.linha_de("e-Sfinge recusa remessa de dezembro", "", "A remessa volta com erro de natureza.",
+                            "") == "prestacao"

@@ -49,7 +49,14 @@ def linha_de(titulo: str, categoria: str, descricao: str, fila: str) -> str:
     if melhor == 0:
         return "sem_linha"
     vencedoras = [l for l, p in pontos.items() if p == melhor]
-    return vencedoras[0] if len(vencedoras) == 1 else "sem_linha"
+    if len(vencedoras) == 1:
+        return vencedoras[0]
+    # empate: decide quem pontua mais no título (o assunto costuma nomear o sistema/obrigação)
+    so_titulo = " " + normalizar(titulo) + " "
+    no_titulo = {l: sum(_conta(so_titulo, t) for t in TERMOS[l]) * PESO.get(l, 1) for l in vencedoras}
+    topo = max(no_titulo.values())
+    lideres = [l for l, p in no_titulo.items() if p == topo]
+    return lideres[0] if topo and len(lideres) == 1 else "sem_linha"
 
 
 def dificuldade(titulo: str, categoria: str, descricao: str) -> int:

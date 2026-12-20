@@ -91,3 +91,14 @@ def test_rodar_usa_structured_output(tmp_path):
         {"result": "", "structured_output": {"resposta": "x"}, "session_id": "s2"}))
     r = agente.rodar(PACOTE, CFG._replace(pasta=tmp_path), executar=Executar(saida))
     assert r["resultado"] == {"resposta": "x"}
+
+
+def test_claude_roda_na_pasta_da_central_de_ajuda(tmp_path):
+    vistos = {}
+
+    def ex(cmd, **k):
+        vistos.update(k)
+        return _saida('{"resposta": "oi"}')
+
+    agente.rodar(PACOTE, CFG._replace(pasta=tmp_path), executar=ex)
+    assert Path(vistos["cwd"]) == agente.RAIZ / "central" / "conhecimento"

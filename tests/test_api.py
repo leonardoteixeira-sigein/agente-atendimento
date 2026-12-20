@@ -165,3 +165,11 @@ def test_ws_recebe_evento(cliente):
         cliente.post(f"/api/atendimentos/{aid}/linha", json={"linha": "tesouraria"})
         msg = ws.receive_json()
         assert msg["evento"] == "atendimentos"
+
+
+def test_teste_atendimento_vai_ao_agente_sem_acao_no_movidesk(cliente):
+    r = cliente.post("/api/teste/atendimento", json={"titulo": "Erro no empenho", "texto": "não estorna"}).json()
+    db = _db()
+    assert db.get(Atendimento, r["id"]).etapa == "trabalhando"
+    assert db.query(Pacote).count() == 1
+    assert db.query(AcaoMovidesk).count() == 0

@@ -230,6 +230,7 @@ def teste_atendimento(dados: dict, db: Session = Depends(sessao)) -> dict:
                        "texto": str(dados.get("texto") or "")}]})
     db.add(a)
     db.commit()
+    trabalho.despachar(db, a, ajustes.efetiva(db))
     _mudou(a)
     return _resumo(a)
 

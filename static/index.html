@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Central de Atendimentos</title>
+<link rel="stylesheet" href="/static/estilo.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">CA</div>Central de Atendimentos</div>
+    <div class="navitem on" data-tela="painel">Painel <span class="n" id="n-abertos">0</span></div>
+    <div class="navitem" data-tela="agentes">Agentes</div>
+    <div class="navitem" data-tela="base">Base de conhecimento</div>
+    <div class="navitem" data-tela="config">Configurações</div>
+    <div class="sep">Conexões</div>
+    <div class="ponte"><i class="dot" id="dot-md"></i><span class="txt" id="txt-md">Movidesk</span></div>
+    <div class="ponte"><i class="dot" id="dot-bc"></i><span class="txt" id="txt-bc">BootComp</span></div>
+    <div class="ponte"><i class="dot" id="dot-cl"></i><span class="txt" id="txt-cl">Claude Code</span></div>
+    <button class="btn-side" id="verificar">Verificar agora</button>
+    <div class="foot" id="rodape">v0.1 · piloto</div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <h1 id="titulo">Painel</h1>
+      <input class="search inp" id="busca" placeholder="Buscar por número, cliente ou assunto">
+      <div class="avatar" title="Leonardo">LF</div>
+    </div>
+
+    <!-- Painel -->
+    <section class="page on" id="tela-painel">
+      <div class="filters" id="filtros">
+        <span class="chip on" data-origem="">Todos os canais</span>
+        <span class="chip" data-origem="movidesk">Movidesk</span>
+        <span class="chip" data-origem="bootcomp">BootComp</span>
+        <span class="muted" style="margin:0 6px">|</span>
+        <span class="chip on" data-linha="">Todas as linhas</span>
+        <span class="chip" data-linha="contabil">Contábil</span>
+        <span class="chip" data-linha="tesouraria">Tesouraria</span>
+        <span class="chip" data-linha="planejamento">Planejamento</span>
+        <span class="chip" data-linha="prestacao">Prestação de contas</span>
+        <span class="chip" data-linha="sem_linha">Sem linha</span>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="board" id="quadro"></div>
+    </section>
+
+    <!-- Atendimento -->
+    <section class="page" id="tela-atendimento"></section>
+
+    <!-- Agentes -->
+    <section class="page" id="tela-agentes"><div class="agents" id="lista-agentes"></div></section>
+
+    <!-- Base -->
+    <section class="page" id="tela-base">
+      <div class="card-box">
+        <h3 id="form-caso-titulo">Escrever caso</h3>
+        <div class="form">
+          <label>Linha</label>
+          <select id="caso-linha" class="inp">
+            <option value="contabil">Contábil</option><option value="tesouraria">Tesouraria</option>
+            <option value="planejamento">Planejamento</option><option value="prestacao">Prestação de contas</option>
+          </select>
+          <label>Problema</label><textarea id="caso-problema" style="min-height:70px"></textarea>
+          <label>Solução</label><textarea id="caso-solucao" style="min-height:110px"></textarea>
+          <span></span>
+          <div class="btns" style="margin:0">
+            <button class="btn p" id="caso-salvar">Salvar caso</button>
+            <button class="btn" id="caso-cancelar" style="display:none">Cancelar edição</button>
+          </div>
+        </div>
+      </div>
+      <div class="filters" id="filtros-base">
+        <span class="chip on" data-blinha="">Todas</span>
+        <span class="chip" data-blinha="contabil">Contábil</span>
+        <span class="chip" data-blinha="tesouraria">Tesouraria</span>
+        <span class="chip" data-blinha="planejamento">Planejamento</span>
+        <span class="chip" data-blinha="prestacao">Prestação de contas</span>
+        <span class="chip" data-revisar="1">Precisam revisão</span>
+      </div>
+      <table><thead><tr><th>Linha</th><th>Problema</th><th>Solução</th><th>Origem</th><th>Confiança</th><th></th></tr></thead>
+        <tbody id="lista-casos"></tbody></table>
+    </section>
+
+    <!-- Configurações -->
+    <section class="page" id="tela-config"></section>
+  </main>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

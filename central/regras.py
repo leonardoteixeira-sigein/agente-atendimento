@@ -35,9 +35,13 @@ def _fila_do_time(a: Atendimento, cfg: Config) -> bool:
     return bool(cfg.filas) and normalizar(a.fila) == normalizar(cfg.filas[0][1])
 
 
+def _teste(a: Atendimento) -> bool:
+    return (a.chave_externa or "").startswith("teste-")
+
+
 def ao_assumir(db: Session, a: Atendimento, cfg: Config) -> list[AcaoMovidesk]:
     """Chamado quando o atendimento ganha agente (base ou Claude)."""
-    if a.origem != "movidesk" or not cfg.acoes_automaticas or not _meu(a, cfg):
+    if a.origem != "movidesk" or _teste(a) or not cfg.acoes_automaticas or not _meu(a, cfg):
         return []
     if _fila_do_time(a, cfg) and not a.macro_aplicada:
         if _pendente(db, a, "macro_iniciar"):
@@ -70,7 +74,7 @@ def conferir_espelho(db: Session, cfg: Config) -> list[AcaoMovidesk]:
         Atendimento.origem == "movidesk", Atendimento.removido.is_(False),
         Atendimento.etapa.in_(("novo", "trabalhando", "revisao")))).all()
     for a in abertos:
-        if not _meu(a, cfg) or (_fila_do_time(a, cfg) and not a.macro_aplicada):
+        if _teste(a) or not _meu(a, cfg) or (_fila_do_time(a, cfg) and not a.macro_aplicada):
             continue
         atual = normalizar(a.status_externo)
         desejado = status_desejado(a)

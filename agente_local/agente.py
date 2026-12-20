@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 RAIZ = Path(__file__).resolve().parent.parent
+CONHECIMENTO = RAIZ / "central" / "conhecimento"  # o Claude roda aqui: pode usar Grep/Read na central de ajuda
 TEMPO_MAXIMO = 600
 INTERVALO = 5
 PEDIDO_SO_JSON = ("Sua última resposta não estava no formato pedido. Responda de novo SOMENTE com o objeto JSON "
@@ -94,7 +95,7 @@ def montar_comando(cfg: Config, sistema_arq: str, contrato: dict, sessao: str) -
 def _chamar(cfg: Config, sistema: str, contrato: dict, sessao: str, entrada: str, executar) -> tuple[dict, str]:
     """Roda o Claude Code uma vez. Devolve (saída JSON do CLI, texto bruto para diagnóstico)."""
     r = executar(montar_comando(cfg, sistema, contrato, sessao), input=entrada, capture_output=True, text=True,
-                 encoding="utf-8", errors="replace", timeout=TEMPO_MAXIMO, cwd=str(cfg.pasta))
+                 encoding="utf-8", errors="replace", timeout=TEMPO_MAXIMO, cwd=str(CONHECIMENTO))
     bruto = (r.stdout or "") + "\n" + (r.stderr or "")
     try:
         return json.loads(r.stdout), bruto
@@ -175,12 +176,17 @@ def processar_um(cfg: Config) -> bool:
         if status == 422:
             _http(cfg, "POST", "/api/agente/resultado", {"pacote_id": r["pacote_id"],
                                                          "erro": "Resposta fora do contrato duas vezes."})
-    print(time.strftime("%H:%M:%S"), "pacote", pacote["pacote_id"], "→", "erro: " + r["erro"] if "erro" in r else "ok",
+    print(time.strftime("%H:%M:%S"), "pacote", pacote["pacote_id"], "->", "erro: " + r["erro"] if "erro" in r else "ok",
           flush=True)
     return True
 
 
 def laco(uma_vez: bool = False) -> None:
+    for fluxo in (sys.stdout, sys.stderr):
+        try:
+            fluxo.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     cfg = carregar_config()
     print(f"Agente local da Central: {cfg.central} · Claude Code em {cfg.claude} · modelo {cfg.modelo}", flush=True)
     while True:
