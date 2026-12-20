@@ -1,0 +1,199 @@
+"""Agente local da Central de Atendimentos: pega pacotes JSON na Central, roda o Claude Code (plano do usuário)
+e devolve o resultado em JSON.
+
+Regra da Central (spec 7.3a): toda chamada usa --json-schema com o contrato que vem no pacote, e o resultado é
+conferido de novo pela Central. Só biblioteca padrão.
+
+Uso:  .venv\\Scripts\\python agente_local\\agente.py            (fica rodando)
+      .venv\\Scripts\\python agente_local\\agente.py --uma-vez  (processa um pacote e sai)
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import NamedTuple
+
+RAIZ = Path(__file__).resolve().parent.parent
+TEMPO_MAXIMO = 600
+INTERVALO = 5
+PEDIDO_SO_JSON = ("Sua última resposta não estava no formato pedido. Responda de novo SOMENTE com o objeto JSON "
+                  "no formato do contrato, sem nenhum texto antes ou depois.")
+_LIMITE = re.compile(r"(?i)usage limit|limit reached|rate limit|hit your limit|limite de uso")
+
+
+class Config(NamedTuple):
+    claude: str
+    modelo: str
+    pasta: Path
+    central: str = "http://127.0.0.1:8000"
+    chave: str = ""
+
+
+def carregar_config() -> Config:
+    env = {}
+    arq_env = RAIZ / ".env"
+    if arq_env.exists():
+        for linha in arq_env.read_text(encoding="utf-8").splitlines():
+            if "=" in linha and not linha.lstrip().startswith("#"):
+                k, v = linha.split("=", 1)
+                env[k.strip()] = v.strip()
+    pega = lambda k, p: os.environ.get(k) or env.get(k) or p  # noqa: E731
+    pasta = Path(pega("CENTRAL_PASTA_DADOS", str(RAIZ / "dados")))
+    chave_arq = pasta / "chave.txt"
+    return Config(
+        claude=pega("CLAUDE_CAMINHO", str(Path.home() / ".local" / "bin" / "claude.exe")),
+        modelo=pega("CLAUDE_MODELO", "sonnet"),
+        pasta=pasta,
+        central=pega("CENTRAL_URL", "http://127.0.0.1:8000").rstrip("/"),
+        chave=chave_arq.read_text(encoding="utf-8").strip() if chave_arq.exists() else "",
+    )
+
+
+def extrair_json(texto: str) -> dict:
+    """Pega o objeto JSON da resposta, mesmo com cercas ```json ou texto em volta."""
+    t = (texto or "").strip()
+    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
+    try:
+        v = json.loads(t)
+        if isinstance(v, dict):
+            return v
+    except json.JSONDecodeError:
+        pass
+    decodificador = json.JSONDecoder()
+    melhor = None
+    for i, ch in enumerate(t):
+        if ch != "{":
+            continue
+        try:
+            v, fim = decodificador.raw_decode(t[i:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(v, dict) and (melhor is None or fim > melhor[1]):
+            melhor = (v, fim)
+    if melhor is None:
+        raise ValueError("A resposta do Claude não tem um objeto JSON.")
+    return melhor[0]
+
+
+def montar_comando(cfg: Config, sistema_arq: str, contrato: dict, sessao: str) -> list[str]:
+    cmd = [cfg.claude, "-p", "--output-format", "json", "--json-schema", json.dumps(contrato, ensure_ascii=False),
+           "--strict-mcp-config", "--model", cfg.modelo, "--append-system-prompt-file", sistema_arq,
+           "--allowedTools", "Read,Grep,Glob,WebFetch"]
+    if sessao:
+        cmd += ["--resume", sessao]
+    return cmd
+
+
+def _chamar(cfg: Config, sistema: str, contrato: dict, sessao: str, entrada: str, executar) -> tuple[dict, str]:
+    """Roda o Claude Code uma vez. Devolve (saída JSON do CLI, texto bruto para diagnóstico)."""
+    r = executar(montar_comando(cfg, sistema, contrato, sessao), input=entrada, capture_output=True, text=True,
+                 encoding="utf-8", errors="replace", timeout=TEMPO_MAXIMO, cwd=str(cfg.pasta))
+    bruto = (r.stdout or "") + "\n" + (r.stderr or "")
+    try:
+        return json.loads(r.stdout), bruto
+    except (json.JSONDecodeError, TypeError):
+        return {"result": r.stdout or "", "is_error": r.returncode != 0}, bruto
+
+
+def _resultado(saida: dict) -> dict:
+    if isinstance(saida.get("structured_output"), dict):
+        return saida["structured_output"]
+    return extrair_json(str(saida.get("result") or ""))
+
+
+def rodar(pacote: dict, cfg: Config, executar=subprocess.run) -> dict:
+    pid = pacote["pacote_id"]
+    agente_info = pacote.get("agente") or {}
+    (cfg.pasta / "sessoes").mkdir(parents=True, exist_ok=True)
+    sistema = cfg.pasta / "sessoes" / f"{agente_info.get('linha') or 'geral'}.md"
+    sistema.write_text(agente_info.get("instrucoes") or "", encoding="utf-8")
+    contrato = pacote["contrato"]
+    enviado = {k: v for k, v in pacote.items() if k not in ("contrato", "sessao")}
+    enviado["agente"] = {k: v for k, v in agente_info.items() if k != "instrucoes"}
+    entrada = "Pacote de atendimento (responda só com o JSON do contrato):\n" + json.dumps(
+        enviado, ensure_ascii=False)
+    sessao = pacote.get("sessao") or ""
+    try:
+        saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, entrada, executar)
+    except subprocess.TimeoutExpired:
+        return {"pacote_id": pid, "erro": f"O Claude passou de {TEMPO_MAXIMO // 60} minutos sem terminar."}
+    except OSError as e:
+        return {"pacote_id": pid, "erro": f"Não consegui abrir o Claude Code ({cfg.claude}): {e}"}
+    if _LIMITE.search(str(saida.get("result") or "")) or (saida.get("is_error") and _LIMITE.search(bruto)):
+        return {"pacote_id": pid, "erro": "limite"}
+    sessao = saida.get("session_id") or sessao
+    for tentativa in range(2):
+        try:
+            return {"pacote_id": pid, "resultado": _resultado(saida), "sessao": sessao}
+        except ValueError:
+            if tentativa == 1 or not sessao:
+                break
+            saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, PEDIDO_SO_JSON, executar)
+            sessao = saida.get("session_id") or sessao
+    return {"pacote_id": pid, "erro": "O Claude não respondeu em JSON no formato do contrato.", "sessao": sessao}
+
+
+# ---------- conversa com a Central ----------
+
+def _http(cfg: Config, metodo: str, caminho: str, corpo: dict | None = None) -> tuple[int, dict]:
+    dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
+    req = urllib.request.Request(cfg.central + caminho, data=dados, method=metodo, headers={
+        "Authorization": f"Bearer {cfg.chave}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except json.JSONDecodeError:
+            return e.code, {}
+
+
+def processar_um(cfg: Config) -> bool:
+    status, resp = _http(cfg, "GET", "/api/agente/trabalho")
+    if status == 401:
+        raise SystemExit("A Central recusou a chave. Confira dados/chave.txt.")
+    pacote = (resp or {}).get("pacote")
+    if not pacote:
+        return False
+    _http(cfg, "POST", "/api/agente/andamento", {"pacote_id": pacote["pacote_id"], "passo": "Analisando com o Claude"})
+    r = rodar(pacote, cfg)
+    status, resp = _http(cfg, "POST", "/api/agente/resultado", r)
+    if status == 422 and r.get("sessao"):
+        # a Central conferiu o contrato e recusou: uma nova tentativa, dizendo o que faltou
+        pacote = dict(pacote, sessao=r["sessao"])
+        pacote_corrigir = dict(pacote, pedido_do_usuario=f"{PEDIDO_SO_JSON} Erros: {resp.get('detail', '')}")
+        r = rodar(pacote_corrigir, cfg)
+        status, _ = _http(cfg, "POST", "/api/agente/resultado", r)
+        if status == 422:
+            _http(cfg, "POST", "/api/agente/resultado", {"pacote_id": r["pacote_id"],
+                                                         "erro": "Resposta fora do contrato duas vezes."})
+    print(time.strftime("%H:%M:%S"), "pacote", pacote["pacote_id"], "→", "erro: " + r["erro"] if "erro" in r else "ok",
+          flush=True)
+    return True
+
+
+def laco(uma_vez: bool = False) -> None:
+    cfg = carregar_config()
+    print(f"Agente local da Central: {cfg.central} · Claude Code em {cfg.claude} · modelo {cfg.modelo}", flush=True)
+    while True:
+        try:
+            fez = processar_um(cfg)
+            if uma_vez:
+                return
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            print("Central fora do ar; tento de novo em instantes.", flush=True)
+            fez = False
+        if not fez:
+            time.sleep(INTERVALO)
+
+
+if __name__ == "__main__":
+    laco(uma_vez="--uma-vez" in sys.argv)
