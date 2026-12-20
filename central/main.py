@@ -309,6 +309,28 @@ def gravar_config(dados: dict, db: Session = Depends(sessao)) -> dict:
     return ajustes.para_tela(db)
 
 
+# ---------- agente local ----------
+
+@app.get("/api/agente/trabalho", dependencies=[Depends(exigir_chave)])
+def agente_trabalho(db: Session = Depends(sessao)) -> dict:
+    return {"pacote": trabalho.pegar(db)}
+
+
+@app.post("/api/agente/resultado", dependencies=[Depends(exigir_chave)])
+def agente_resultado(dados: dict, db: Session = Depends(sessao)) -> dict:
+    try:
+        trabalho.receber_resultado(db, dados)
+    except trabalho.ResultadoInvalido as e:
+        raise HTTPException(422, str(e)) from e
+    return {"ok": True}
+
+
+@app.post("/api/agente/andamento", dependencies=[Depends(exigir_chave)])
+def agente_andamento(dados: dict, db: Session = Depends(sessao)) -> dict:
+    trabalho.andamento(db, str(dados.get("pacote_id") or ""), str(dados.get("passo") or ""))
+    return {"ok": True}
+
+
 # ---------- extensão do Chrome ----------
 
 @app.get("/api/extensao/pedidos", dependencies=[Depends(exigir_chave)])
