@@ -32,6 +32,25 @@ ao cliente sem o seu clique em **Enviar ao cliente**, e a Central nunca resolve,
 - O que você **envia** ou **salva** vira caso na Base de conhecimento, sempre sem dados pessoais. A confiança do
   caso sobe quando você aprova o rascunho sem mudar e cai quando você corrige.
 
+## Agente de artefatos (relatórios e scripts no Studio)
+Quando o ticket pede relatório, script ou customização, o agente da linha já monta um **Pedido de artefato**
+no atendimento. Você também pode criar um com **Pedir artefato**.
+1. Confira o pedido (título, sistema, tipo, entidade, requisitos, dúvidas) e clique em
+   **Enviar ao agente de artefatos**.
+2. Ele trabalha na pasta `artefatos-betha` (com o `CLAUDE.md` e as regras de lá) e opera o Studio pelo
+   **navegador da Central**: uma janela do Chrome com perfil próprio, que só guarda o login do Studio.
+3. Quando precisar de você, ele para e pergunta na coluna **Conversa › Agente de artefatos**. Responda ali e ele
+   continua de onde parou. No fim, o branch, o PR (ou o link para abrir o PR) e a conferência aparecem no pedido.
+
+O navegador da Central abre sozinho na primeira demanda. **Na primeira vez, entre no Studio nessa janela** com o
+seu usuário e escolha a entidade CUSTOM INFORMATICA LTDA. Se o Studio pedir login de novo, o agente para e avisa.
+Para abrir a janela antes, rode:
+
+    .venv\Scripts\python -c "from navegador import chrome; chrome.garantir()"
+
+Os artefatos têm fila própria: uma demanda longa não atrasa os rascunhos dos tickets. Configurações no `.env`:
+`ARTEFATOS_PASTA` (padrão `C:\GitHub\sigeinbr\artefatos-betha`) e `CLAUDE_MODELO_ARTEFATOS` (padrão `sonnet`).
+
 ## Ações automáticas no Movidesk
 Ligadas, elas funcionam como no projeto antigo:
 - na fila do time, a Central aplica a macro "Atribuir pra mim e iniciar atendimento", com a saudação;
@@ -45,6 +64,7 @@ Para ligar ou desligar, use **Configurações › Ações automáticas**. No pil
 - `dados\chave.txt`: a chave usada pela extensão e pelo agente local. Trate como senha.
 - `agentes\*.md`: as instruções de cada agente. `agentes\_regras.md` traz as regras que valem para todos,
   entre elas responder só em JSON.
+- `dados\navegador-studio`: o perfil do navegador da Central (login do Studio). Trate como senha.
 - `.env`: as configurações: filas, horário, status, macros e o modelo do Claude (`CLAUDE_MODELO=sonnet`).
 
 ## Testes

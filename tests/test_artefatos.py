@@ -151,3 +151,19 @@ def test_pedido_manual_sem_sugestao(cliente, db):
     assert r.status_code == 200
     db.expire_all()
     assert db.get(Atendimento, a.id).artefato["estado"] == "na_fila"
+
+
+def test_banco_antigo_mensagens_ficam_no_canal_da_linha(tmp_path):
+    import sqlite3
+
+    from central import banco
+    arq = tmp_path / "velho.db"
+    with sqlite3.connect(arq) as c:
+        c.execute("CREATE TABLE mensagens (id INTEGER PRIMARY KEY, atendimento_id VARCHAR(12), autor VARCHAR(10), "
+                  "texto TEXT, criado_em DATETIME)")
+        c.execute("INSERT INTO mensagens (atendimento_id, autor, texto) VALUES ('a1', 'voce', 'pergunta antiga')")
+    banco.usar_banco(f"sqlite:///{arq.as_posix()}")
+    banco.criar_tabelas()
+    with sqlite3.connect(arq) as c:
+        assert c.execute("SELECT canal FROM mensagens").fetchall() == [("linha",)]
+        assert "artefato" in {r[1] for r in c.execute("PRAGMA table_info(atendimentos)")}

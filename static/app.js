@@ -145,37 +145,24 @@ async function carregarAtendimento() {
   const fonteTxt = (f) => f.tipo === "caso" ? `Caso resolvido #${esc(f.ref)}` : f.tipo === "licao" ? `Lição: ${esc(f.ref)}` : `Central de ajuda Betha: ${esc(f.ref)}`;
   const fonteIc = (f) => f.tipo === "caso" ? "✓" : f.tipo === "licao" ? "★" : "?";
   const msgCls = (h) => h.tipo === "cliente" ? "cli" : h.tipo === "interna" ? "int" : "voc";
+  const art = a.artefato || {};
+  const ativoArt = ["na_fila", "trabalhando"].includes(art.estado);
+  if (!estado.canal || estado.canalDe !== a.id) {
+    estado.canalDe = a.id;
+    estado.novoPedido = false;
+    estado.canal = ["pergunta", "na_fila", "trabalhando"].includes(art.estado) ? "artefatos" : "linha";
+  }
+  const canal = estado.canal;
+  const nomeLinha = a.linha === "sem_linha" ? "Agente da linha" : "Agente " + l.nome;
+  const msgs = (a.mensagens || []).filter((m) => (m.canal || "linha") === canal);
+  const quem = (m) => m.autor === "voce" ? "Você" : m.autor === "artefatos" ? "Agente de artefatos" : nomeLinha;
   el.innerHTML = `
     <div class="crumbs"><a id="voltar">Painel</a> › ${ehMd ? "Movidesk #" + esc(a.numero) : "BootComp"} · ${esc(a.titulo)}</div>
     ${a.erro_acao ? `<div class="alerta"><b>Falha no Movidesk:</b> ${esc(a.erro_acao)} ${a.acao_com_erro ? `<button class="btn" id="tentar" style="margin-left:8px">Tentar de novo</button>` : ""}</div>` : ""}
     ${a.cliente_respondeu ? '<div class="note">O cliente respondeu depois do último envio.</div>' : ""}
     <div class="att">
-      <div class="box"><h4>Histórico <span class="muted" style="font-weight:400">${(a.historico || []).length} mensagens</span></h4>
-        <div class="in hist">${(a.historico || []).length ? a.historico.map((h) => `<div class="msg ${msgCls(h)}"><div class="who">${esc(h.autor)} ${h.tipo === "interna" ? "· nota interna" : ""} ${h.data ? "· " + esc(h.data) : ""}</div>${esc(h.texto).replace(/\n/g, "<br>")}</div>`).join("") : `<div class="msg cli">${esc(a.descricao || "Sem histórico.")}</div>`}</div>
-      </div>
-      <div class="box"><h4>Análise do ${esc(a.linha === "sem_linha" ? "agente" : "Agente " + l.nome)} ${a.confianca ? `<span class="conf">Confiança ${esc(a.confianca)}</span>` : ""}</h4>
-        <div class="in">
-          ${a.etapa === "trabalhando" ? `<div class="note">O agente está trabalhando: ${esc((a.progresso || []).slice(-1)[0] || "na fila")}</div>` : ""}
-          ${a.diagnostico ? `<div class="diag"><b>Diagnóstico.</b> ${esc(a.diagnostico).replace(/\n/g, "<br>")}</div>` : ""}
-          ${(a.perguntas || []).map((q) => `<div class="pergunta">❓ ${esc(q)}</div>`).join("")}
-          <div style="font-size:12.5px;font-weight:600;margin:6px 0">Resposta ao cliente <span class="muted" style="font-weight:400">— edite à vontade; a Central aprende com o que você enviar</span></div>
-          <textarea id="rascunho" data-id="${esc(a.id)}" placeholder="${a.etapa === "novo" ? "Sem rascunho ainda. Use “Gerar rascunho” ou escreva a resposta." : ""}">${esc(rascunhoAtual ?? a.rascunho ?? "")}</textarea>
-          <div class="btns">
-            ${ehMd ? '<button class="btn p" data-a="enviar">Enviar ao cliente</button>' : '<button class="btn p" data-a="copiar">Copiar e marcar como respondido</button>'}
-            <button class="btn" data-a="salvar">Salvar sem enviar</button>
-            <button class="btn" data-a="ajuste">Pedir ajuste ao agente</button>
-            <button class="btn g" data-a="aprender">Guardar como aprendizado</button>
-            ${["novo", "revisao"].includes(a.etapa) ? '<button class="btn" data-a="gerar">Gerar rascunho</button>' : ""}
-          </div>
-          <div class="btns">
-            <button class="btn" data-a="concluir">Concluir</button>
-            <button class="btn" data-a="remover">Remover da Central</button>
-            <a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">Abrir no ${ehMd ? "Movidesk" : "BootComp"}</a>
-          </div>
-        </div>
-      </div>
-      <div>
-        <div class="box" style="margin-bottom:14px"><h4>Dados</h4><div class="in kv">
+      <div class="col-esq">
+        <details class="box dobra"><summary><h4>Dados <span class="muted" style="font-weight:400">${esc(a.entidade || a.solicitante || "")}</span></h4></summary><div class="in kv">
           <span>Canal</span><span>${ehMd ? "Movidesk #" + esc(a.numero) : "BootComp"}</span>
           <span>Cliente</span><span>${esc(a.solicitante || "—")}</span>
           <span>Entidade</span><span>${esc(a.entidade || "—")}</span>
@@ -183,28 +170,128 @@ async function carregarAtendimento() {
           ${ehMd ? `<span>Fila</span><span>${esc(a.fila || "—")}</span><span>Status</span><span>${esc(a.status_externo || "—")}</span><span>Responsável</span><span>${esc(a.responsavel_externo || "—")}</span>` : ""}
           <span>Prazo</span><span>${esc(prazoInfo(a.prazo).txt || "—")}</span>
           <span>Etapa</span><span>${esc((COLUNAS.find((c) => c[0] === a.etapa) || [, a.etapa])[1])}</span>
-        </div></div>
-        <div class="box" style="margin-bottom:14px"><h4>De onde veio a resposta</h4><div class="in">
+        </div></details>
+        <details class="box dobra"><summary><h4>De onde veio a resposta <span class="muted" style="font-weight:400">${(a.fontes || []).length} fontes</span></h4></summary><div class="in">
           ${(a.fontes || []).map((f) => `<div class="fonte"><span class="ic">${fonteIc(f)}</span><span>${fonteTxt(f)}</span></div>`).join("") || '<div class="vazio">Nenhuma fonte ainda</div>'}
-        </div></div>
-        <div class="box chat"><h4>Conversa com o agente</h4><div class="in">
-          ${(a.mensagens || []).map((m) => `<div class="msg ${m.autor === "voce" ? "voc" : "age"}"><div class="who">${m.autor === "voce" ? "Você" : "Agente"}</div>${esc(m.texto).replace(/\n/g, "<br>")}</div>`).join("")}
-          <input id="pergunta" placeholder="Pergunte algo ao agente sobre este atendimento e tecle Enter">
-        </div></div>
+        </div></details>
+        <div class="box"><h4>Histórico <span class="muted" style="font-weight:400">${(a.historico || []).length} mensagens</span></h4>
+          <div class="in hist">${(a.historico || []).length ? a.historico.map((h) => `<div class="msg ${msgCls(h)}"><div class="who">${esc(h.autor)} ${h.tipo === "interna" ? "· nota interna" : ""} ${h.data ? "· " + esc(h.data) : ""}</div>${esc(h.texto).replace(/\n/g, "<br>")}</div>`).join("") : `<div class="msg cli">${esc(a.descricao || "Sem histórico.")}</div>`}</div>
+        </div>
+      </div>
+      <div class="col-meio">
+        <div class="box"><h4>Análise do ${esc(a.linha === "sem_linha" ? "agente" : "Agente " + l.nome)} ${a.confianca ? `<span class="conf">Confiança ${esc(a.confianca)}</span>` : ""}</h4>
+          <div class="in">
+            ${a.etapa === "trabalhando" ? `<div class="note">O agente está trabalhando: ${esc((a.progresso || []).slice(-1)[0] || "na fila")}</div>` : ""}
+            ${a.diagnostico ? `<div class="diag"><b>Diagnóstico.</b> ${esc(a.diagnostico).replace(/\n/g, "<br>")}</div>` : ""}
+            ${(a.perguntas || []).map((q) => `<div class="pergunta">❓ ${esc(q)}</div>`).join("")}
+            <div style="font-size:12.5px;font-weight:600;margin:6px 0">Resposta ao cliente <span class="muted" style="font-weight:400">— edite à vontade; a Central aprende com o que você enviar</span></div>
+            <textarea id="rascunho" data-id="${esc(a.id)}" placeholder="${a.etapa === "novo" ? "Sem rascunho ainda. Use “Gerar rascunho” ou escreva a resposta." : ""}">${esc(rascunhoAtual ?? a.rascunho ?? "")}</textarea>
+            <div class="btns">
+              ${ehMd ? '<button class="btn p" data-a="enviar">Enviar ao cliente</button>' : '<button class="btn p" data-a="copiar">Copiar e marcar como respondido</button>'}
+              <button class="btn" data-a="salvar">Salvar sem enviar</button>
+              <button class="btn" data-a="ajuste">Pedir ajuste ao agente</button>
+              <button class="btn g" data-a="aprender">Guardar como aprendizado</button>
+              ${["novo", "revisao"].includes(a.etapa) ? '<button class="btn" data-a="gerar">Gerar rascunho</button>' : ""}
+            </div>
+            <div class="btns">
+              <button class="btn" data-a="concluir">Concluir</button>
+              <button class="btn" data-a="remover">Remover da Central</button>
+              <a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">Abrir no ${ehMd ? "Movidesk" : "BootComp"}</a>
+              ${!art.estado && !estado.novoPedido ? '<button class="btn" data-a="novo-pedido">Pedir artefato (relatório ou script)</button>' : ""}
+            </div>
+          </div>
+        </div>
+        ${cartaoArtefato(art, a)}
+      </div>
+      <div class="box conversa">
+        <h4><span>Conversa</span>
+          <span class="abas"><button class="aba ${canal === "linha" ? "on" : ""}" data-canal="linha">${esc(nomeLinha)}</button><button class="aba ${canal === "artefatos" ? "on" : ""}" data-canal="artefatos">Agente de artefatos${art.estado === "pergunta" ? ' <span class="ponto"></span>' : ""}</button></span>
+        </h4>
+        <div class="in fluxo" id="fluxo">
+          ${msgs.map((m) => `<div class="msg ${m.autor === "voce" ? "voc" : m.autor === "artefatos" ? "art" : "age"}"><div class="who">${esc(quem(m))}</div>${linkar(esc(m.texto)).replace(/\n/g, "<br>")}</div>`).join("") ||
+            `<div class="vazio">${canal === "linha" ? "Pergunte ao agente sobre este atendimento: o que verificar, por que, ou peça outra versão da resposta." : art.estado ? "Sem mensagens ainda." : "Ainda não há pedido de artefato neste atendimento."}</div>`}
+          ${canal === "artefatos" && ativoArt ? `<div class="note">${esc((a.progresso || []).slice(-1)[0] || "Agente de artefatos trabalhando")}…</div>` : ""}
+        </div>
+        <div class="comando">
+          <textarea id="pergunta" rows="2" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""} placeholder="${canal === "linha" ? "Comando para o " + esc(nomeLinha) + " (Enter envia, Shift+Enter quebra a linha)" : ativoArt ? "Aguarde: o agente de artefatos está trabalhando" : !art.estado ? "Crie o pedido de artefato primeiro" : art.estado === "pergunta" ? "Responda ao agente de artefatos" : "Peça um ajuste ao agente de artefatos"}"></textarea>
+          <button class="btn p" id="enviar-comando" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""}>Enviar</button>
+        </div>
       </div>
     </div>`;
   $("#voltar").onclick = () => ir("painel");
   if ($("#tentar")) $("#tentar").onclick = () => acao(async () => { await api(`/api/acoes/${a.acao_com_erro}/tentar`, "POST"); acordarExtensao(); await carregarAtendimento(); }, "Nova tentativa na fila (retoma só o que faltou)");
   $("#trocar-linha").onchange = (e) => acao(() => api(`/api/atendimentos/${a.id}/linha`, "POST", { linha: e.target.value }), "Linha alterada");
-  $("#pergunta").onkeydown = (e) => {
-    if (e.key !== "Enter" || !e.target.value.trim()) return;
-    const texto = e.target.value.trim(); e.target.value = "";
-    acao(async () => { await api(`/api/atendimentos/${a.id}/mensagem`, "POST", { texto }); await carregarAtendimento(); }, "Pergunta enviada ao agente");
+  el.querySelectorAll("[data-canal]").forEach((b) => (b.onclick = () => { estado.canal = b.dataset.canal; carregarAtendimento(); }));
+  const fluxo = $("#fluxo"); fluxo.scrollTop = fluxo.scrollHeight;
+  const enviarComando = () => {
+    const campo = $("#pergunta"); const texto = campo.value.trim();
+    if (!texto || campo.disabled) return;
+    campo.value = "";
+    acao(async () => { await api(`/api/atendimentos/${a.id}/mensagem`, "POST", { texto, canal }); await carregarAtendimento(); },
+      canal === "artefatos" ? "Enviado ao agente de artefatos" : "Enviado ao agente");
   };
+  $("#pergunta").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarComando(); } };
+  $("#enviar-comando").onclick = enviarComando;
+  if ($("#enviar-artefato")) $("#enviar-artefato").onclick = () => enviarArtefato(a);
+  if ($("#cancelar-pedido")) $("#cancelar-pedido").onclick = () => { estado.novoPedido = false; carregarAtendimento(); };
   el.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => botao(b.dataset.a, a)));
 }
 
+function linkar(t) { return t.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
+
+const SISTEMAS = ["contabil", "tesouraria", "compras", "patrimonio", "folha", "tributos", "procuradoria", "educacao", "saude", "almoxarifado", "contratos", "rh"];
+const TIPOS_ART = { relatorio: "Relatório", script_leitura: "Script (só leitura)", script_grava: "Script que grava dados" };
+
+function cartaoArtefato(art, a) {
+  const estadoTxt = { sugerido: "Sugerido pelo agente da linha", na_fila: "Na fila do agente de artefatos", trabalhando: "Trabalhando no Studio", pergunta: "Aguardando sua resposta", concluido: "Entregue", erro: "Parou com erro" };
+  if (!art.estado && !estado.novoPedido) return "";
+  const p = art.pedido || { sistema: a.linha === "tesouraria" ? "tesouraria" : "contabil", entidade: a.entidade || "", tipo: "relatorio", titulo: "", requisitos: [], duvidas: [] };
+  const editavel = !art.estado || art.estado === "sugerido";
+  const cab = `<h4><span>Pedido de artefato</span><span class="estado-art ${esc(art.estado || "sugerido")}">${esc(estadoTxt[art.estado] || "Novo pedido")}</span></h4>`;
+  if (editavel) {
+    return `<div class="box artefato">${cab}<div class="in">
+      <div class="note">Confira o pedido. Ao enviar, o agente de artefatos trabalha no Studio pelo navegador da Central e conversa com você ao lado.</div>
+      <div class="form-art">
+        <label>Título<input class="inp" id="art-titulo" value="${esc(p.titulo)}"></label>
+        <label>Sistema<select class="inp" id="art-sistema">${SISTEMAS.map((x) => `<option ${x === p.sistema ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+        <label>Tipo<select class="inp" id="art-tipo">${Object.entries(TIPOS_ART).map(([k, v]) => `<option value="${k}" ${k === p.tipo ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label>Entidade (como no Studio)<input class="inp" id="art-entidade" value="${esc(p.entidade)}"></label>
+        <label class="largo">Requisitos (um por linha)<textarea id="art-requisitos" rows="4">${esc((p.requisitos || []).join("\n"))}</textarea></label>
+        <label class="largo">Dúvidas a decidir (um por linha)<textarea id="art-duvidas" rows="3">${esc((p.duvidas || []).join("\n"))}</textarea></label>
+        <label class="largo">Suas respostas e observações (opcional)<textarea id="art-obs" rows="2" placeholder="Ex.: os campos adicionais são Número Processo / Ano Processo do empenho."></textarea></label>
+      </div>
+      <div class="btns"><button class="btn p" id="enviar-artefato">Enviar ao agente de artefatos</button>${!art.estado ? '<button class="btn" id="cancelar-pedido">Cancelar</button>' : ""}</div>
+    </div></div>`;
+  }
+  const arts = (art.artefatos || []).map((x) => `<div class="fonte"><span class="ic">▣</span><a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.nome)}</a></div>`).join("");
+  return `<div class="box artefato">${cab}<div class="in">
+    <div style="font-weight:600;margin-bottom:4px">${esc(p.titulo)}</div>
+    <div class="muted" style="font-size:12px;margin-bottom:8px">${esc(TIPOS_ART[p.tipo] || p.tipo)} · ${esc(p.sistema)}${p.entidade ? " · " + esc(p.entidade) : ""}</div>
+    ${art.estado === "pergunta" ? '<div class="pergunta">O agente de artefatos tem perguntas: responda na conversa ao lado.</div>' : ""}
+    ${art.estado === "erro" ? `<div class="alerta" style="margin:0 0 8px">${esc(art.mensagem || "Erro")}</div>` : ""}
+    ${art.conferencia ? `<div class="diag"><b>Conferência.</b> ${esc(art.conferencia)}</div>` : ""}
+    ${arts}
+    ${art.pr_url ? `<div class="fonte"><span class="ic">⇄</span><a href="${esc(art.pr_url)}" target="_blank" rel="noopener">${esc(art.pr_url.includes("/pull/") ? "Pull request da demanda" : "Abrir o PR (link de comparação)")}</a></div>` : ""}
+    ${art.branch ? `<div class="muted" style="font-size:12px">Branch: ${esc(art.branch)}</div>` : ""}
+    ${art.estado === "erro" ? '<div class="btns"><button class="btn" data-a="art-continuar">Mandar continuar</button></div>' : ""}
+  </div></div>`;
+}
+
+function enviarArtefato(a) {
+  const linhas = (id) => $(id).value.split("\n").map((x) => x.trim()).filter(Boolean);
+  const pedido = { titulo: $("#art-titulo").value.trim(), sistema: $("#art-sistema").value, tipo: $("#art-tipo").value,
+    entidade: $("#art-entidade").value.trim(), requisitos: linhas("#art-requisitos"), duvidas: linhas("#art-duvidas") };
+  if (!pedido.titulo || !pedido.requisitos.length) return toast("Preencha o título e pelo menos um requisito.");
+  if (pedido.tipo === "script_grava" && !confirm("Script que grava dados: o agente só executa a SIMULAÇÃO no cliente e deixa o script real para você executar. Enviar?")) return;
+  return acao(async () => {
+    await api(`/api/atendimentos/${a.id}/artefato`, "POST", { pedido, mensagem: $("#art-obs").value.trim() });
+    estado.novoPedido = false; estado.canal = "artefatos"; estado.canalDe = a.id; await carregarAtendimento();
+  }, "Pedido enviado ao agente de artefatos");
+}
+
 async function botao(qual, a) {
+  if (qual === "novo-pedido") { estado.novoPedido = true; return carregarAtendimento(); }
+  if (qual === "art-continuar") return acao(async () => { await api(`/api/atendimentos/${a.id}/artefato`, "POST", { mensagem: "Continuar de onde parou." }); estado.canal = "artefatos"; await carregarAtendimento(); }, "O agente de artefatos vai continuar");
   const texto = $("#rascunho").value.trim();
   const base = `/api/atendimentos/${a.id}`;
   const precisaTexto = () => { if (!texto) throw new Error("Escreva a resposta antes."); };
@@ -364,9 +451,9 @@ function pedirPermissao() {
 }
 document.addEventListener("click", pedirPermissao, { once: true });
 
-function notificar(d) {
+function notificar(d, oque = "rascunho pronto para revisar") {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const n = new Notification(`${d.origem === "bootcomp" ? "BootComp" : "#" + d.numero} · ${linha(d.linha).nome}: rascunho pronto para revisar`, { body: d.titulo || "", tag: "central-" + d.id });
+  const n = new Notification(`${d.origem === "bootcomp" ? "BootComp" : "#" + d.numero} · ${linha(d.linha).nome}: ${oque}`, { body: d.titulo || "", tag: "central-" + d.id });
   n.onclick = () => { window.focus(); ir("atendimento", d.id); n.close(); };
 }
 
@@ -385,6 +472,7 @@ function conectarWs() {
   ws.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.evento === "rascunho_pronto") notificar(m.dados || {});
+    if (m.evento === "artefato") notificar(m.dados || {}, "agente de artefatos respondeu");
     if (m.evento === "status" || m.evento === "motor") atualizarStatus();
     if (m.evento === "andamento" && estado.tela === "atendimento" && m.dados && m.dados.id !== estado.aberto) return;
     recarregar();

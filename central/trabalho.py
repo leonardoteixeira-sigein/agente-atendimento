@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from . import agentes, casos, central_ajuda, lgpd, regras, tempo_real, triagem
@@ -44,7 +44,8 @@ def montar_pacote(db: Session, a: Atendimento, tipo: str, pedido: str = "") -> d
     texto = casos.texto_do_problema(a)
     linha = a.linha if a.linha in agentes.LINHAS else "contabil"
     conversa = [{"autor": m.autor, "texto": m.texto} for m in db.scalars(
-        select(Mensagem).where(Mensagem.atendimento_id == a.id, Mensagem.canal != "artefatos").order_by(Mensagem.id))]
+        select(Mensagem).where(Mensagem.atendimento_id == a.id,
+                                    or_(Mensagem.canal.is_(None), Mensagem.canal != "artefatos")).order_by(Mensagem.id))]
     return {
         "tipo": tipo,
         "atendimento": {"origem": a.origem, "numero": a.chave_externa, "linha": a.linha, "titulo": a.titulo,
