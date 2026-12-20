@@ -8,6 +8,7 @@ from central import banco, config
 def ambiente(tmp_path, monkeypatch):
     """Cada teste usa banco em memória e pasta de dados própria."""
     monkeypatch.setenv("CENTRAL_PASTA_DADOS", str(tmp_path))
+    monkeypatch.setenv("CENTRAL_SEM_MONITOR", "1")
     config.recarregar()
     banco.usar_banco("sqlite://")
     banco.criar_tabelas()
