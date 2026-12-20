@@ -118,3 +118,64 @@ def test_chave_recusada_nao_derruba_o_laco(monkeypatch):
     monkeypatch.setattr(agente.time, "sleep", lambda s: None)
     agente.laco(uma_vez=True)
     assert chamadas["n"] == 2
+
+
+PACOTE_ART = {"pacote_id": "a1", "tipo": "artefato", "sessao": "", "contrato": CONTRATO,
+              "agente": {"linha": "artefatos", "instrucoes": "Chamado pela Central."},
+              "pedido": {"titulo": "Restos a pagar"}, "mensagem_do_tecnico": "", "ticket": {"numero": "70815"}}
+
+
+def test_artefato_roda_no_artefatos_betha_com_o_navegador_da_central(tmp_path):
+    pasta_art = tmp_path / "artefatos-betha"
+    pasta_art.mkdir()
+    (pasta_art / "CLAUDE.md").write_text("# Agente de artefatos", encoding="utf-8")
+    vistos = {}
+
+    def ex(cmd, **k):
+        vistos["cmd"], vistos["k"] = cmd, k
+        return _saida('{"resposta": "ok"}')
+
+    cfg = CFG._replace(pasta=tmp_path, artefatos=pasta_art)
+    r = agente.rodar(PACOTE_ART, cfg, executar=ex)
+    assert r["resultado"] == {"resposta": "ok"}
+    cmd = vistos["cmd"]
+    assert Path(vistos["k"]["cwd"]) == pasta_art
+    assert vistos["k"]["timeout"] >= 3600
+    ferramentas = cmd[cmd.index("--allowedTools") + 1]
+    assert "mcp__studio" in ferramentas and "Skill" in ferramentas and "Bash(git *)" in ferramentas
+    assert cmd[cmd.index("--permission-mode") + 1] == "acceptEdits"
+    assert "--chrome" not in cmd
+    mcp = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text(encoding="utf-8"))
+    servidor = mcp["mcpServers"]["studio"]
+    assert servidor["args"] == ["-m", "navegador.servidor"] and Path(servidor["cwd"]) == agente.RAIZ
+    assert "Restos a pagar" in vistos["k"]["input"]
+
+
+def test_artefato_sem_a_pasta_do_repositorio_vira_erro(tmp_path):
+    cfg = CFG._replace(pasta=tmp_path, artefatos=tmp_path / "nao-existe")
+    r = agente.rodar(PACOTE_ART, cfg, executar=Executar())
+    assert "artefatos-betha" in r["erro"]
+
+
+def test_linha_continua_sem_ferramentas_de_escrita(tmp_path):
+    vistos = {}
+
+    def ex(cmd, **k):
+        vistos["cmd"] = cmd
+        return _saida('{"resposta": "ok"}')
+
+    agente.rodar(PACOTE, CFG._replace(pasta=tmp_path), executar=ex)
+    assert vistos["cmd"][vistos["cmd"].index("--allowedTools") + 1] == "Read,Grep,Glob,WebFetch"
+    assert "--mcp-config" not in vistos["cmd"]
+
+
+def test_fila_de_artefatos_pede_so_artefatos(monkeypatch):
+    pedidos = []
+
+    def http(cfg, metodo, caminho, corpo=None):
+        pedidos.append(caminho)
+        return 200, {"pacote": None}
+
+    monkeypatch.setattr(agente, "_http", http)
+    assert agente.processar_um(CFG, fila="artefatos") is False
+    assert pedidos == ["/api/agente/trabalho?fila=artefatos"]

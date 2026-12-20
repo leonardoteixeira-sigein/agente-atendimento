@@ -23,6 +23,12 @@ from typing import NamedTuple
 RAIZ = Path(__file__).resolve().parent.parent
 CONHECIMENTO = RAIZ / "central" / "conhecimento"  # o Claude roda aqui: pode usar Grep/Read na central de ajuda
 TEMPO_MAXIMO = 600
+TEMPO_MAXIMO_ARTEFATO = 3600  # uma demanda no Studio leva de 10 a 60 min
+ARTEFATOS_PADRAO = RAIZ.parent.parent / "artefatos-betha"
+# o agente de artefatos escreve no repositório dele (demanda, lição, commit, push, PR) e opera o Studio pelo
+# navegador da Central; o CLAUDE.md dele limita o que pode fazer no Studio
+FERRAMENTAS_ARTEFATO = ("mcp__studio,Skill,Read,Write,Edit,Glob,Grep,TodoWrite,"
+                        "Bash(git *),Bash(gh *),Bash(py *),Bash(python *),Bash(ls *),Bash(cp *),Bash(mkdir *)")
 INTERVALO = 5
 PEDIDO_SO_JSON = ("Sua última resposta não estava no formato pedido. Responda de novo SOMENTE com o objeto JSON "
                   "no formato do contrato, sem nenhum texto antes ou depois.")
@@ -39,6 +45,8 @@ class Config(NamedTuple):
     pasta: Path
     central: str = "http://127.0.0.1:8000"
     chave: str = ""
+    artefatos: Path = ARTEFATOS_PADRAO
+    modelo_artefatos: str = "sonnet"
 
 
 def carregar_config() -> Config:
@@ -58,6 +66,8 @@ def carregar_config() -> Config:
         pasta=pasta,
         central=pega("CENTRAL_URL", "http://127.0.0.1:8000").rstrip("/"),
         chave=chave_arq.read_text(encoding="utf-8").strip() if chave_arq.exists() else "",
+        artefatos=Path(pega("ARTEFATOS_PASTA", str(ARTEFATOS_PADRAO))),
+        modelo_artefatos=pega("CLAUDE_MODELO_ARTEFATOS", "sonnet"),
     )
 
 
@@ -87,19 +97,41 @@ def extrair_json(texto: str) -> dict:
     return melhor[0]
 
 
-def montar_comando(cfg: Config, sistema_arq: str, contrato: dict, sessao: str) -> list[str]:
+def _python_da_central() -> str:
+    venv = RAIZ / ".venv" / "Scripts" / "python.exe"
+    return str(venv) if venv.exists() else sys.executable
+
+
+def config_mcp_navegador(cfg: Config) -> Path:
+    arq = cfg.pasta / "sessoes" / "mcp-navegador.json"
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    arq.write_text(json.dumps({"mcpServers": {"studio": {
+        "command": _python_da_central(), "args": ["-m", "navegador.servidor"], "cwd": str(RAIZ)}}},
+        ensure_ascii=False, indent=2), encoding="utf-8")
+    return arq
+
+
+def montar_comando(cfg: Config, sistema_arq: str, contrato: dict, sessao: str, artefato: bool = False) -> list[str]:
     cmd = [cfg.claude, "-p", "--output-format", "json", "--json-schema", json.dumps(contrato, ensure_ascii=False),
-           "--strict-mcp-config", "--model", cfg.modelo, "--append-system-prompt-file", sistema_arq,
-           "--allowedTools", "Read,Grep,Glob,WebFetch"]
+           "--strict-mcp-config", "--model", cfg.modelo_artefatos if artefato else cfg.modelo,
+           "--append-system-prompt-file", sistema_arq]
+    if artefato:
+        cmd += ["--mcp-config", str(config_mcp_navegador(cfg)), "--allowedTools", FERRAMENTAS_ARTEFATO,
+                "--permission-mode", "acceptEdits"]
+    else:
+        cmd += ["--allowedTools", "Read,Grep,Glob,WebFetch"]
     if sessao:
         cmd += ["--resume", sessao]
     return cmd
 
 
-def _chamar(cfg: Config, sistema: str, contrato: dict, sessao: str, entrada: str, executar) -> tuple[dict, str]:
+def _chamar(cfg: Config, sistema: str, contrato: dict, sessao: str, entrada: str, executar,
+            artefato: bool = False) -> tuple[dict, str]:
     """Roda o Claude Code uma vez. Devolve (saída JSON do CLI, texto bruto para diagnóstico)."""
-    r = executar(montar_comando(cfg, sistema, contrato, sessao), input=entrada, capture_output=True, text=True,
-                 encoding="utf-8", errors="replace", timeout=TEMPO_MAXIMO, cwd=str(CONHECIMENTO))
+    r = executar(montar_comando(cfg, sistema, contrato, sessao, artefato), input=entrada, capture_output=True,
+                 text=True, encoding="utf-8", errors="replace",
+                 timeout=TEMPO_MAXIMO_ARTEFATO if artefato else TEMPO_MAXIMO,
+                 cwd=str(cfg.artefatos if artefato else CONHECIMENTO))
     bruto = (r.stdout or "") + "\n" + (r.stderr or "")
     try:
         return json.loads(r.stdout), bruto
@@ -115,6 +147,11 @@ def _resultado(saida: dict) -> dict:
 
 def rodar(pacote: dict, cfg: Config, executar=subprocess.run) -> dict:
     pid = pacote["pacote_id"]
+    artefato = pacote.get("tipo") == "artefato"
+    if artefato and not (cfg.artefatos / "CLAUDE.md").exists():
+        return {"pacote_id": pid, "erro": f"Não encontrei o repositório artefatos-betha em {cfg.artefatos} "
+                                          "(defina ARTEFATOS_PASTA no .env)."}
+    tempo = TEMPO_MAXIMO_ARTEFATO if artefato else TEMPO_MAXIMO
     agente_info = pacote.get("agente") or {}
     (cfg.pasta / "sessoes").mkdir(parents=True, exist_ok=True)
     sistema = cfg.pasta / "sessoes" / f"{agente_info.get('linha') or 'geral'}.md"
@@ -122,13 +159,14 @@ def rodar(pacote: dict, cfg: Config, executar=subprocess.run) -> dict:
     contrato = pacote["contrato"]
     enviado = {k: v for k, v in pacote.items() if k not in ("contrato", "sessao")}
     enviado["agente"] = {k: v for k, v in agente_info.items() if k != "instrucoes"}
-    entrada = "Pacote de atendimento (responda só com o JSON do contrato):\n" + json.dumps(
+    entrada = ("Pedido de artefato da Central (siga o CLAUDE.md desta pasta; termine com o JSON do contrato):\n"
+               if artefato else "Pacote de atendimento (responda só com o JSON do contrato):\n") + json.dumps(
         enviado, ensure_ascii=False)
     sessao = pacote.get("sessao") or ""
     try:
-        saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, entrada, executar)
+        saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, entrada, executar, artefato)
     except subprocess.TimeoutExpired:
-        return {"pacote_id": pid, "erro": f"O Claude passou de {TEMPO_MAXIMO // 60} minutos sem terminar."}
+        return {"pacote_id": pid, "erro": f"O Claude passou de {tempo // 60} minutos sem terminar."}
     except OSError as e:
         return {"pacote_id": pid, "erro": f"Não consegui abrir o Claude Code ({cfg.claude}): {e}"}
     sessao = saida.get("session_id") or sessao
@@ -147,7 +185,7 @@ def rodar(pacote: dict, cfg: Config, executar=subprocess.run) -> dict:
         except ValueError:
             if tentativa == 1 or not sessao:
                 break
-            saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, PEDIDO_SO_JSON, executar)
+            saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, PEDIDO_SO_JSON, executar, artefato)
             sessao = saida.get("session_id") or sessao
     return {"pacote_id": pid, "erro": "O Claude não respondeu em JSON no formato do contrato.", "sessao": sessao}
 
@@ -182,14 +220,15 @@ def _postar(cfg: Config, corpo: dict) -> tuple[int, dict]:
     return status, resp
 
 
-def processar_um(cfg: Config) -> bool:
-    status, resp = _http(cfg, "GET", "/api/agente/trabalho")
+def processar_um(cfg: Config, fila: str = "") -> bool:
+    status, resp = _http(cfg, "GET", "/api/agente/trabalho" + (f"?fila={fila}" if fila else ""))
     if status == 401:
         raise ChaveRecusada()
     pacote = (resp or {}).get("pacote")
     if not pacote:
         return False
-    _http(cfg, "POST", "/api/agente/andamento", {"pacote_id": pacote["pacote_id"], "passo": "Analisando com o Claude"})
+    passo = "Agente de artefatos trabalhando no Studio" if fila == "artefatos" else "Analisando com o Claude"
+    _http(cfg, "POST", "/api/agente/andamento", {"pacote_id": pacote["pacote_id"], "passo": passo})
     r = rodar(pacote, cfg)
     status, resp = _postar(cfg, r)
     if status == 422:
@@ -207,6 +246,30 @@ def processar_um(cfg: Config) -> bool:
     return True
 
 
+def _laco_fila(fila: str, uma_vez: bool) -> None:
+    cfg = carregar_config()
+    while True:
+        try:
+            fez = processar_um(cfg, fila)
+            if uma_vez:
+                return
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            if fila == "":
+                print("Central fora do ar; tento de novo em instantes.", flush=True)
+            fez = False
+        except ChaveRecusada:
+            if fila == "":
+                print("A Central ainda não aceitou a chave (primeira subida?); tento de novo em 10 s.", flush=True)
+            time.sleep(10)
+            cfg = carregar_config()
+            continue
+        except Exception as e:  # noqa: BLE001  (uma falha inesperada não derruba o agente)
+            print(time.strftime("%H:%M:%S"), f"fila {fila or 'rascunhos'}: erro inesperado: {e}", flush=True)
+            fez = False
+        if not fez:
+            time.sleep(INTERVALO)
+
+
 def laco(uma_vez: bool = False) -> None:
     for fluxo in (sys.stdout, sys.stderr):
         try:
@@ -215,6 +278,10 @@ def laco(uma_vez: bool = False) -> None:
             pass
     cfg = carregar_config()
     print(f"Agente local da Central: {cfg.central} · Claude Code em {cfg.claude} · modelo {cfg.modelo}", flush=True)
+    if not uma_vez:
+        print(f"Agente de artefatos: {cfg.artefatos} · modelo {cfg.modelo_artefatos}", flush=True)
+        import threading
+        threading.Thread(target=_laco_fila, args=("artefatos", False), daemon=True, name="artefatos").start()
     while True:
         try:
             fez = processar_um(cfg)
