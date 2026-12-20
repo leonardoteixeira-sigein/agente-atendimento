@@ -1,0 +1,185 @@
+"""Encaminhamento dos atendimentos: base de casos primeiro; senão, pacote JSON para o agente local (Claude Code)."""
+from __future__ import annotations
+
+import time
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import agentes, casos, central_ajuda, regras, tempo_real, triagem
+from .config import Config
+from .modelos import Ajuste, Atendimento, Caso, Mensagem, Pacote, agora
+
+PEGO_EXPIRA = timedelta(minutes=15)
+PAUSA_PADRAO = timedelta(minutes=30)
+_ultimo_contato = {"t": 0.0}
+
+
+class ResultadoInvalido(ValueError):
+    pass
+
+
+def _ajuste(db: Session, chave: str, padrao=None):
+    a = db.get(Ajuste, chave)
+    return a.valor if a else padrao
+
+
+def _gravar_ajuste(db: Session, chave: str, valor) -> None:
+    a = db.get(Ajuste, chave)
+    if a:
+        a.valor = valor
+    else:
+        db.add(Ajuste(chave=chave, valor=valor))
+    db.commit()
+
+
+def _resumo(a: Atendimento) -> dict:
+    return {"id": a.id, "titulo": a.titulo, "linha": a.linha, "numero": a.chave_externa, "origem": a.origem}
+
+
+def montar_pacote(db: Session, a: Atendimento, tipo: str, pedido: str = "") -> dict:
+    texto = casos.texto_do_problema(a)
+    linha = a.linha if a.linha in agentes.LINHAS else "contabil"
+    conversa = [{"autor": m.autor, "texto": m.texto} for m in db.scalars(
+        select(Mensagem).where(Mensagem.atendimento_id == a.id).order_by(Mensagem.id))]
+    return {
+        "tipo": tipo,
+        "atendimento": {"origem": a.origem, "numero": a.chave_externa, "linha": a.linha, "titulo": a.titulo,
+                        "categoria": a.categoria, "prazo": a.prazo, "solicitante_entidade": a.entidade,
+                        "descricao": a.descricao, "historico": (a.historico or [])[-40:], "anexos": []},
+        "agente": agentes.perfil(linha),
+        "casos_parecidos": casos.buscar_casos(db, texto, linha),
+        "trechos_central_ajuda": central_ajuda.buscar_trechos(texto, linha),
+        "pedido_do_usuario": pedido,
+        "rascunho_anterior": a.rascunho if tipo in ("ajuste", "conversa") else "",
+        "conversa": conversa,
+        "contrato": agentes.contrato(tipo),
+    }
+
+
+def pedir(db: Session, a: Atendimento, tipo: str, pedido: str = "") -> Pacote:
+    """Cria um pacote para o agente (novo, ajuste, conversa ou licao)."""
+    p = Pacote(atendimento_id=a.id, tipo=tipo, conteudo={})
+    db.add(p)
+    db.flush()
+    conteudo = montar_pacote(db, a, tipo, pedido)
+    conteudo["pacote_id"] = p.id
+    p.conteudo = conteudo
+    if tipo in ("novo", "ajuste"):
+        a.etapa = "trabalhando"
+        a.progresso = ["Na fila do agente"]
+    db.commit()
+    tempo_real.avisar("atendimentos", _resumo(a))
+    return p
+
+
+def despachar(db: Session, a: Atendimento, cfg: Config, forcar: bool = False) -> str:
+    if a.linha not in triagem.LINHAS_AUTOMATICAS and not forcar:
+        return "ignorado"
+    linha = a.linha if a.linha in agentes.LINHAS else "contabil"
+    achados = casos.buscar_casos(db, casos.texto_do_problema(a), linha, n=1)
+    if achados and achados[0]["nivel"] == "alta":
+        caso = db.get(Caso, achados[0]["id"])
+        a.rascunho = casos.rascunho_do_caso(caso, a)
+        a.diagnostico = f"Caso já resolvido antes (#{caso.id}, confiança {round(caso.confianca * 100)}%): {caso.problema[:300]}"
+        a.caso_usado_id, a.confianca, a.etapa = caso.id, "alta", "revisao"
+        a.fontes, a.perguntas, a.rascunho_em = [{"tipo": "caso", "ref": str(caso.id)}], [], agora()
+        db.commit()
+        regras.ao_assumir(db, a, cfg)
+        tempo_real.avisar("rascunho_pronto", _resumo(a))
+        return "base"
+    if achados:
+        a.caso_usado_id = achados[0]["id"]
+    pedir(db, a, "novo")
+    regras.ao_assumir(db, a, cfg)
+    return "agente"
+
+
+def _pausado_ate(db: Session) -> datetime | None:
+    v = _ajuste(db, "motor_pausado_ate")
+    if not v:
+        return None
+    ate = datetime.fromisoformat(v)
+    return ate if ate > agora() else None
+
+
+def pegar(db: Session) -> dict | None:
+    _ultimo_contato["t"] = time.time()
+    if _pausado_ate(db):
+        return None
+    limite = agora() - PEGO_EXPIRA
+    for p in db.scalars(select(Pacote).where(Pacote.estado.in_(("pendente", "pego"))).order_by(Pacote.criado_em)):
+        pego_em = p.pego_em.replace(tzinfo=limite.tzinfo) if p.pego_em and p.pego_em.tzinfo is None else p.pego_em
+        if p.estado == "pego" and pego_em and pego_em > limite:
+            continue
+        p.estado, p.pego_em = "pego", agora()
+        a = db.get(Atendimento, p.atendimento_id)
+        conteudo = dict(p.conteudo)
+        conteudo["sessao"] = a.sessao_claude if a else ""
+        db.commit()
+        return conteudo
+    return None
+
+
+def andamento(db: Session, pacote_id: str, passo: str) -> None:
+    p = db.get(Pacote, pacote_id)
+    a = db.get(Atendimento, p.atendimento_id) if p else None
+    if a:
+        a.progresso = [*(a.progresso or []), passo[:200]][-20:]
+        db.commit()
+        tempo_real.avisar("andamento", {"id": a.id, "passo": passo[:200]})
+
+
+def receber_resultado(db: Session, dados: dict) -> None:
+    p = db.get(Pacote, str(dados.get("pacote_id") or ""))
+    if p is None:
+        raise ResultadoInvalido("pacote_id desconhecido")
+    a = db.get(Atendimento, p.atendimento_id)
+    erro = dados.get("erro")
+    if erro == "limite":
+        p.estado, p.pego_em = "pendente", None
+        ate = dados.get("ate")
+        _gravar_ajuste(db, "motor_pausado_ate", (datetime.fromisoformat(ate) if ate else agora() + PAUSA_PADRAO)
+                       .isoformat())
+        tempo_real.avisar("motor", estado_motor(db))
+        return
+    if erro:
+        p.estado, p.feito_em, p.resultado = "erro", agora(), {"erro": str(erro)[:500]}
+        if a and p.tipo in ("novo", "ajuste"):
+            a.etapa = "revisao"
+            a.diagnostico = f"Não consegui preparar o rascunho: {str(erro)[:400]}"
+            a.confianca, a.rascunho_em = "baixa", agora()
+        db.commit()
+        if a:
+            tempo_real.avisar("rascunho_pronto", _resumo(a))
+        return
+    resultado = dados.get("resultado")
+    problemas = agentes.validar(p.tipo, resultado)
+    if problemas:
+        raise ResultadoInvalido("; ".join(problemas)[:800])
+    p.estado, p.feito_em, p.resultado = "feito", agora(), resultado
+    if dados.get("sessao") and a:
+        a.sessao_claude = str(dados["sessao"])[:80]
+    if a and p.tipo in ("novo", "ajuste"):
+        a.diagnostico, a.rascunho = resultado["diagnostico"], resultado["resposta_cliente"]
+        a.confianca, a.fontes = resultado["confianca"], resultado["fontes"]
+        a.perguntas, a.etapa, a.rascunho_em = resultado["perguntas_para_voce"], "revisao", agora()
+        a.progresso = [*(a.progresso or []), "Rascunho pronto"][-20:]
+    elif a and p.tipo == "conversa":
+        db.add(Mensagem(atendimento_id=a.id, autor="agente", texto=resultado["resposta"]))
+        if resultado.get("resposta_cliente"):
+            a.rascunho, a.etapa = resultado["resposta_cliente"], "revisao"
+    elif p.tipo == "licao":
+        db.add(Caso(linha=resultado["linha"], problema=resultado["problema"], solucao=resultado["solucao"],
+                    origem="licao", confianca=0.5, atendimento_ref=f"{a.origem}:{a.chave_externa}" if a else ""))
+    db.commit()
+    if a:
+        tempo_real.avisar("rascunho_pronto" if p.tipo in ("novo", "ajuste") else "atendimentos", _resumo(a))
+
+
+def estado_motor(db: Session) -> dict:
+    ate = _pausado_ate(db)
+    pendentes = db.query(Pacote).filter(Pacote.estado.in_(("pendente", "pego"))).count()
+    return {"pausado_ate": ate.isoformat() if ate else None, "pendentes": pendentes,
+            "conectado": time.time() - _ultimo_contato["t"] < 60, "ultimo_contato": _ultimo_contato["t"]}

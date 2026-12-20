@@ -1,0 +1,51 @@
+{
+  "novo": {
+    "type": "object",
+    "properties": {
+      "diagnostico": {"type": "string", "description": "O que está acontecendo e por quê, para o atendente."},
+      "resposta_cliente": {"type": "string", "description": "Texto pronto para o cliente, em português, com passos numerados."},
+      "confianca": {"type": "string", "enum": ["alta", "media", "baixa"]},
+      "fontes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "tipo": {"type": "string", "enum": ["central_ajuda", "caso", "licao"]},
+            "ref": {"type": "string"}
+          },
+          "required": ["tipo", "ref"],
+          "additionalProperties": false
+        }
+      },
+      "perguntas_para_voce": {"type": "array", "items": {"type": "string"}},
+      "licao_sugerida": {
+        "type": ["object", "null"],
+        "properties": {"problema": {"type": "string"}, "solucao": {"type": "string"}},
+        "required": ["problema", "solucao"],
+        "additionalProperties": false
+      }
+    },
+    "required": ["diagnostico", "resposta_cliente", "confianca", "fontes", "perguntas_para_voce", "licao_sugerida"],
+    "additionalProperties": false
+  },
+  "ajuste": {"$ref_tipo": "novo"},
+  "conversa": {
+    "type": "object",
+    "properties": {
+      "resposta": {"type": "string", "description": "Resposta curta ao atendente, no chat do atendimento."},
+      "resposta_cliente": {"type": ["string", "null"], "description": "Nova versão da resposta ao cliente, se o atendente pediu mudança; senão null."}
+    },
+    "required": ["resposta", "resposta_cliente"],
+    "additionalProperties": false
+  },
+  "licao": {
+    "type": "object",
+    "properties": {
+      "problema": {"type": "string"},
+      "solucao": {"type": "string"},
+      "linha": {"type": "string", "enum": ["contabil", "tesouraria", "planejamento", "prestacao"]}
+    },
+    "required": ["problema", "solucao", "linha"],
+    "additionalProperties": false
+  }
+}
