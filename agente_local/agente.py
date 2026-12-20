@@ -29,6 +29,10 @@ PEDIDO_SO_JSON = ("Sua última resposta não estava no formato pedido. Responda 
 _LIMITE = re.compile(r"(?i)usage limit|limit reached|rate limit|hit your limit|limite de uso")
 
 
+class ChaveRecusada(Exception):
+    pass
+
+
 class Config(NamedTuple):
     claude: str
     modelo: str
@@ -160,7 +164,7 @@ def _http(cfg: Config, metodo: str, caminho: str, corpo: dict | None = None) -> 
 def processar_um(cfg: Config) -> bool:
     status, resp = _http(cfg, "GET", "/api/agente/trabalho")
     if status == 401:
-        raise SystemExit("A Central recusou a chave. Confira dados/chave.txt.")
+        raise ChaveRecusada()
     pacote = (resp or {}).get("pacote")
     if not pacote:
         return False
@@ -197,6 +201,11 @@ def laco(uma_vez: bool = False) -> None:
         except (urllib.error.URLError, ConnectionError, TimeoutError):
             print("Central fora do ar; tento de novo em instantes.", flush=True)
             fez = False
+        except ChaveRecusada:
+            print("A Central ainda não aceitou a chave (primeira subida?); tento de novo em 10 s.", flush=True)
+            time.sleep(10)
+            cfg = carregar_config()
+            continue
         if not fez:
             time.sleep(INTERVALO)
 

@@ -9,7 +9,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 RAIZ = Path(__file__).resolve().parent.parent
-load_dotenv(RAIZ / ".env")
+if not os.environ.get("CENTRAL_SEM_ENV"):  # os testes não leem o .env da máquina
+    load_dotenv(RAIZ / ".env")
 
 
 def _filas(texto: str) -> list[tuple[str, str]]:

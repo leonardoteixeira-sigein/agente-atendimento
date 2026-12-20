@@ -1,3 +1,7 @@
+import os
+
+os.environ["CENTRAL_SEM_ENV"] = "1"  # antes de importar a Central: não ler o .env real
+
 import pytest
 from fastapi.testclient import TestClient
 

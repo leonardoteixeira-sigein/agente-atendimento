@@ -102,3 +102,19 @@ def test_claude_roda_na_pasta_da_central_de_ajuda(tmp_path):
 
     agente.rodar(PACOTE, CFG._replace(pasta=tmp_path), executar=ex)
     assert Path(vistos["cwd"]) == agente.RAIZ / "central" / "conhecimento"
+
+
+def test_chave_recusada_nao_derruba_o_laco(monkeypatch):
+    chamadas = {"n": 0}
+
+    def http(cfg, metodo, caminho, corpo=None):
+        chamadas["n"] += 1
+        if chamadas["n"] == 1:
+            return 401, {}
+        return 200, {"pacote": None}
+
+    monkeypatch.setattr(agente, "_http", http)
+    monkeypatch.setattr(agente, "carregar_config", lambda: CFG)
+    monkeypatch.setattr(agente.time, "sleep", lambda s: None)
+    agente.laco(uma_vez=True)
+    assert chamadas["n"] == 2
