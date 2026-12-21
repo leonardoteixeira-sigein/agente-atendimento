@@ -154,7 +154,12 @@ async function carregarAtendimento() {
   const el = $("#tela-atendimento");
   let a;
   try { a = await api("/api/atendimentos/" + estado.aberto); } catch (e) { el.innerHTML = `<div class="alerta">${esc(e.message)}</div>`; return; }
-  const rascunhoAtual = $("#rascunho") && $("#rascunho").dataset.id === a.id ? $("#rascunho").value : null;
+  // A caixa só guarda o texto local se você o editou; se não, mostra a versão nova que o agente gravou.
+  const caixa = $("#rascunho") && $("#rascunho").dataset.id === a.id ? $("#rascunho") : null;
+  const editado = caixa && caixa.value !== caixa.dataset.base;
+  if (!editado) estado.versaoAgente = null;
+  else if (editado && (a.rascunho || "") !== caixa.dataset.base) estado.versaoAgente = a.rascunho || "";
+  const rascunhoAtual = editado ? caixa.value : null;
   const l = linha(a.linha);
   const ehMd = a.origem === "movidesk";
   const fonteTxt = (f) => f.tipo === "caso" ? `Caso resolvido #${esc(f.ref)}` : f.tipo === "licao" ? `Lição: ${esc(f.ref)}` : `Central de ajuda Betha: ${esc(f.ref)}`;
@@ -242,7 +247,8 @@ async function carregarAtendimento() {
             ${a.diagnostico ? `<div class="diag"><b>Diagnóstico.</b> ${esc(a.diagnostico).replace(/\n/g, "<br>")}</div>` : ""}
             ${(a.perguntas || []).map((q) => `<div class="pergunta">❓ ${esc(q)}</div>`).join("")}
             <div style="font-size:12.5px;font-weight:600;margin:6px 0">Resposta ao cliente <span class="muted" style="font-weight:400">— edite à vontade; a Central aprende com o que você enviar</span></div>
-            <textarea id="rascunho" data-id="${esc(a.id)}" placeholder="${a.etapa === "novo" ? "Sem rascunho ainda. Use “Gerar rascunho” ou escreva a resposta." : ""}">${esc(rascunhoAtual ?? a.rascunho ?? "")}</textarea>
+            ${estado.versaoAgente != null ? `<div class="note destaque">O agente gravou uma versão nova da resposta, mas você estava editando esta. <button class="btn mini" id="usar-versao-agente">Usar a versão do agente</button> <button class="btn mini" id="manter-minha">Manter a minha</button></div>` : ""}
+            <textarea id="rascunho" data-id="${esc(a.id)}" data-base="${esc(a.rascunho || "")}" placeholder="${a.etapa === "novo" ? "Sem rascunho ainda. Use “Gerar rascunho” ou escreva a resposta." : ""}">${esc(rascunhoAtual ?? a.rascunho ?? "")}</textarea>
             ${(a.fontes || []).length ? `<div class="fontes-linha"><span class="muted">Fontes:</span> ${(a.fontes || []).map((f) => `<span class="fonte-chip">${fonteIc(f)} ${fonteTxt(f)}</span>`).join("")}</div>` : ""}
           </div>
         </div>
@@ -252,6 +258,11 @@ async function carregarAtendimento() {
   const alternar = (abrir) => { estado.conversaAberta = abrir; $("#painel-conversa").classList.toggle("aberta", abrir); $("#abrir-conversa").classList.toggle("on", abrir); if (abrir) { const f = $("#fluxo"); f.scrollTop = f.scrollHeight; $("#pergunta").focus(); } };
   $("#abrir-conversa").onclick = () => alternar(!estado.conversaAberta);
   $("#fechar-conversa").onclick = () => alternar(false);
+  if ($("#usar-versao-agente")) $("#usar-versao-agente").onclick = () => {
+    const c = $("#rascunho"); c.value = estado.versaoAgente; c.dataset.base = estado.versaoAgente;
+    estado.versaoAgente = null; carregarAtendimento();
+  };
+  if ($("#manter-minha")) $("#manter-minha").onclick = () => { estado.versaoAgente = null; carregarAtendimento(); };
   if ($("#ver-perguntas")) $("#ver-perguntas").onclick = () => { estado.canal = "artefatos"; estado.conversaAberta = true; carregarAtendimento(); };
   document.onkeydown = (e) => { if (e.key === "Escape" && estado.tela === "atendimento" && estado.conversaAberta) alternar(false); };
   $("#voltar").onclick = () => ir("painel");
