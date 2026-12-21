@@ -73,7 +73,22 @@ function ir(tela, id) {
   if (tela === "config") return carregarConfig();
 }
 
-document.querySelectorAll(".navitem").forEach((n) => n.addEventListener("click", () => ir(n.dataset.tela)));
+document.querySelectorAll(".navitem").forEach((n) => n.addEventListener("click", () => { fecharGaveta(); ir(n.dataset.tela); }));
+
+// ---------- menu lateral: recolher (computador) e gaveta (celular) ----------
+const appEl = document.querySelector(".app");
+const ehCelular = () => window.matchMedia("(max-width:760px)").matches;
+function aplicarRecolhido(sim) {
+  appEl.classList.toggle("recolhido", sim);
+  const b = $("#recolher"); b.title = sim ? "Abrir o menu" : "Recolher o menu";
+  b.querySelector(".ic").textContent = sim ? "»" : "«";
+}
+function fecharGaveta() { appEl.classList.remove("gaveta"); }
+aplicarRecolhido(localStorage.getItem("menuRecolhido") === "1" || (!localStorage.getItem("menuRecolhido") && window.matchMedia("(max-width:1100px)").matches));
+$("#recolher").onclick = () => { const sim = !appEl.classList.contains("recolhido"); localStorage.setItem("menuRecolhido", sim ? "1" : "0"); aplicarRecolhido(sim); };
+$("#abrir-menu").onclick = () => appEl.classList.toggle("gaveta");
+$("#fundo-gaveta").onclick = fecharGaveta;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharGaveta(); });
 
 // ---------- painel ----------
 $("#filtros").addEventListener("click", (e) => {
@@ -442,7 +457,7 @@ async function carregarConfig() {
 }
 
 // ---------- conexões (barra lateral) ----------
-function ponto(id, cor, texto) { $("#dot-" + id).style.background = cor; $("#txt-" + id).textContent = texto; }
+function ponto(id, cor, texto) { $("#dot-" + id).style.background = cor; $("#txt-" + id).textContent = texto; $("#txt-" + id).parentElement.title = texto; }
 
 async function atualizarStatus() {
   try {
@@ -505,12 +520,12 @@ function conectarWs() {
   setInterval(atualizarStatus, 15000);
   setInterval(() => { if (estado.tela === "painel") carregarPainel(); }, 60000);
   conectarWs();
-  abrirPeloEndereco();
+  abrirPeloEndereco(true);
   window.addEventListener("hashchange", abrirPeloEndereco);
 })();
 
-function abrirPeloEndereco() {
+function abrirPeloEndereco(primeiraVez = false) {
   const h = location.hash.slice(1);
-  if (h.startsWith("a/")) { if (estado.aberto !== h.slice(2)) ir("atendimento", h.slice(2)); }
-  else if (h !== estado.tela) ir(TITULOS[h] ? h : "painel");
+  if (h.startsWith("a/")) { if (primeiraVez || estado.aberto !== h.slice(2)) ir("atendimento", h.slice(2)); }
+  else if (primeiraVez || h !== estado.tela) ir(TITULOS[h] ? h : "painel");
 }

@@ -9,21 +9,24 @@
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><div class="logo">CA</div>Central de Atendimentos</div>
-    <div class="navitem on" data-tela="painel">Painel <span class="n" id="n-abertos">0</span></div>
-    <div class="navitem" data-tela="agentes">Agentes</div>
-    <div class="navitem" data-tela="base">Base de conhecimento</div>
-    <div class="navitem" data-tela="config">Configurações</div>
+    <div class="brand"><div class="logo">CA</div><span class="rot">Central de Atendimentos</span></div>
+    <div class="navitem on" data-tela="painel" title="Painel"><span class="ic">▦</span><span class="rot">Painel</span> <span class="n" id="n-abertos">0</span></div>
+    <div class="navitem" data-tela="agentes" title="Agentes"><span class="ic">◉</span><span class="rot">Agentes</span></div>
+    <div class="navitem" data-tela="base" title="Base de conhecimento"><span class="ic">▤</span><span class="rot">Base de conhecimento</span></div>
+    <div class="navitem" data-tela="config" title="Configurações"><span class="ic">⚙</span><span class="rot">Configurações</span></div>
     <div class="sep">Conexões</div>
     <div class="ponte"><i class="dot" id="dot-md"></i><span class="txt" id="txt-md">Movidesk</span></div>
     <div class="ponte"><i class="dot" id="dot-bc"></i><span class="txt" id="txt-bc">BootComp</span></div>
     <div class="ponte"><i class="dot" id="dot-cl"></i><span class="txt" id="txt-cl">Claude Code</span></div>
-    <button class="btn-side" id="verificar">Verificar agora</button>
+    <button class="btn-side" id="verificar" title="Verificar conexões agora"><span class="ic">↻</span><span class="rot">Verificar agora</span></button>
+    <button class="recolher" id="recolher" title="Recolher o menu"><span class="ic">«</span><span class="rot">Recolher menu</span></button>
     <div class="foot" id="rodape">v0.1 · piloto</div>
   </aside>
 
+  <div class="fundo-gaveta" id="fundo-gaveta"></div>
   <main class="main">
     <div class="top">
+      <button class="hamburguer" id="abrir-menu" title="Menu">☰</button>
       <h1 id="titulo">Painel</h1>
       <input class="search inp" id="busca" placeholder="Buscar por número, cliente ou assunto">
       <div class="avatar" title="Leonardo">LF</div>
@@ -80,8 +83,8 @@
         <span class="chip" data-blinha="prestacao">Prestação de contas</span>
         <span class="chip" data-revisar="1">Precisam revisão</span>
       </div>
-      <table><thead><tr><th>Linha</th><th>Problema</th><th>Solução</th><th>Origem</th><th>Confiança</th><th></th></tr></thead>
-        <tbody id="lista-casos"></tbody></table>
+      <div class="rolar-x"><table><thead><tr><th>Linha</th><th>Problema</th><th>Solução</th><th>Origem</th><th>Confiança</th><th></th></tr></thead>
+        <tbody id="lista-casos"></tbody></table></div>
     </section>
 
     <!-- Configurações -->
