@@ -156,68 +156,86 @@ async function carregarAtendimento() {
   const nomeLinha = a.linha === "sem_linha" ? "Agente da linha" : "Agente " + l.nome;
   const msgs = (a.mensagens || []).filter((m) => (m.canal || "linha") === canal);
   const quem = (m) => m.autor === "voce" ? "Você" : m.autor === "artefatos" ? "Agente de artefatos" : nomeLinha;
+  const comandoAtual = $("#pergunta") && estado.canalDe === a.id ? $("#pergunta").value : "";
+  if (estado.conversaDe !== a.id) { estado.conversaDe = a.id; estado.conversaAberta = art.estado === "pergunta"; }
+  const pendente = art.estado === "pergunta";
+  const etapaTxt = (COLUNAS.find((c) => c[0] === a.etapa) || [, a.etapa])[1];
+  const pz = prazoInfo(a.prazo);
   el.innerHTML = `
-    <div class="crumbs"><a id="voltar">Painel</a> › ${ehMd ? "Movidesk #" + esc(a.numero) : "BootComp"} · ${esc(a.titulo)}</div>
-    ${a.erro_acao ? `<div class="alerta"><b>Falha no Movidesk:</b> ${esc(a.erro_acao)} ${a.acao_com_erro ? `<button class="btn" id="tentar" style="margin-left:8px">Tentar de novo</button>` : ""}</div>` : ""}
-    ${a.cliente_respondeu ? '<div class="note">O cliente respondeu depois do último envio.</div>' : ""}
-    <div class="att">
-      <div class="col-esq">
-        <details class="box dobra"><summary><h4>Dados <span class="muted" style="font-weight:400">${esc(a.entidade || a.solicitante || "")}</span></h4></summary><div class="in kv">
-          <span>Canal</span><span>${ehMd ? "Movidesk #" + esc(a.numero) : "BootComp"}</span>
-          <span>Cliente</span><span>${esc(a.solicitante || "—")}</span>
-          <span>Entidade</span><span>${esc(a.entidade || "—")}</span>
-          <span>Linha</span><span><select class="inp" id="trocar-linha">${Object.entries(LINHAS).map(([k, v]) => `<option value="${k}" ${k === a.linha ? "selected" : ""}>${esc(v.nome)}</option>`).join("")}</select></span>
-          ${ehMd ? `<span>Fila</span><span>${esc(a.fila || "—")}</span><span>Status</span><span>${esc(a.status_externo || "—")}</span><span>Responsável</span><span>${esc(a.responsavel_externo || "—")}</span>` : ""}
-          <span>Prazo</span><span>${esc(prazoInfo(a.prazo).txt || "—")}</span>
-          <span>Etapa</span><span>${esc((COLUNAS.find((c) => c[0] === a.etapa) || [, a.etapa])[1])}</span>
-        </div></details>
-        <details class="box dobra"><summary><h4>De onde veio a resposta <span class="muted" style="font-weight:400">${(a.fontes || []).length} fontes</span></h4></summary><div class="in">
-          ${(a.fontes || []).map((f) => `<div class="fonte"><span class="ic">${fonteIc(f)}</span><span>${fonteTxt(f)}</span></div>`).join("") || '<div class="vazio">Nenhuma fonte ainda</div>'}
-        </div></details>
-        <div class="box"><h4>Histórico <span class="muted" style="font-weight:400">${(a.historico || []).length} mensagens</span></h4>
-          <div class="in hist">${(a.historico || []).length ? a.historico.map((h) => `<div class="msg ${msgCls(h)}"><div class="who">${esc(h.autor)} ${h.tipo === "interna" ? "· nota interna" : ""} ${h.data ? "· " + esc(h.data) : ""}</div>${esc(h.texto).replace(/\n/g, "<br>")}</div>`).join("") : `<div class="msg cli">${esc(a.descricao || "Sem histórico.")}</div>`}</div>
+    <div class="att-topo">
+      <div class="att-linha1">
+        <a id="voltar" class="voltar" title="Voltar ao painel">‹ Painel</a>
+        <span class="src ${ehMd ? "md" : "bc"}">${ehMd ? "MD #" + esc(a.numero) : "BootComp"}</span>
+        <h2 class="att-titulo" title="${esc(a.titulo)}">${esc(a.titulo)}</h2>
+        <span class="pilula">${esc(etapaTxt)}</span>
+        ${a.confianca ? `<span class="pilula conf-${esc(a.confianca)}">Confiança ${esc(a.confianca)}</span>` : ""}
+        ${pz.txt ? `<span class="pilula sla ${pz.cls}">${esc(pz.txt)}</span>` : ""}
+        <button class="btn conversa-btn ${estado.conversaAberta ? "on" : ""}" id="abrir-conversa">💬 Conversa com os agentes${pendente ? ' <span class="ponto"></span>' : ""}</button>
+      </div>
+      <div class="att-linha2">
+        <div class="att-acoes">
+          ${ehMd ? '<button class="btn p" data-a="enviar">Enviar ao cliente</button>' : '<button class="btn p" data-a="copiar">Copiar e marcar como respondido</button>'}
+          <button class="btn" data-a="salvar">Salvar sem enviar</button>
+          <button class="btn" data-a="ajuste">Pedir ajuste</button>
+          ${["novo", "revisao"].includes(a.etapa) ? '<button class="btn" data-a="gerar">Gerar rascunho</button>' : ""}
+          <button class="btn g" data-a="aprender">Guardar como aprendizado</button>
+          <span class="sep-v"></span>
+          ${!art.estado && !estado.novoPedido ? '<button class="btn" data-a="novo-pedido">Pedir artefato</button>' : ""}
+          <a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">Abrir no ${ehMd ? "Movidesk" : "BootComp"}</a>
+          <details class="mais"><summary class="btn">Mais ▾</summary><div class="mais-menu">
+            <button class="btn" data-a="concluir">Concluir</button>
+            <button class="btn" data-a="remover">Remover da Central</button>
+          </div></details>
         </div>
       </div>
+      <div class="conversa ${estado.conversaAberta ? "aberta" : ""}" id="painel-conversa">
+        <div class="conv-cab">
+          <span class="abas"><button class="aba ${canal === "linha" ? "on" : ""}" data-canal="linha">${esc(nomeLinha)}</button><button class="aba ${canal === "artefatos" ? "on" : ""}" data-canal="artefatos">Agente de artefatos${pendente ? ' <span class="ponto"></span>' : ""}</button></span>
+          <button class="fechar" id="fechar-conversa" title="Fechar (Esc)">✕</button>
+        </div>
+        <div class="fluxo" id="fluxo">
+          ${msgs.map((m) => `<div class="msg ${m.autor === "voce" ? "voc" : m.autor === "artefatos" ? "art" : "age"}"><div class="who">${esc(quem(m))}</div>${linkar(esc(m.texto)).replace(/\n/g, "<br>")}</div>`).join("") ||
+            `<div class="vazio">${canal === "linha" ? "Pergunte ao agente sobre este atendimento: o que verificar, por que, ou peça outra versão da resposta." : art.estado ? "Sem mensagens ainda." : "Ainda não há pedido de artefato neste atendimento."}</div>`}
+          ${canal === "artefatos" && ativoArt ? `<div class="note">${esc((a.progresso || []).slice(-1)[0] || "Agente de artefatos trabalhando")}…</div>` : ""}
+        </div>
+        <div class="comando">
+          <textarea id="pergunta" rows="2" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""} placeholder="${canal === "linha" ? "Comando para o " + esc(nomeLinha) + " (Enter envia, Shift+Enter quebra a linha)" : ativoArt ? "Aguarde: o agente de artefatos está trabalhando" : !art.estado ? "Crie o pedido de artefato primeiro" : art.estado === "pergunta" ? "Responda ao agente de artefatos" : "Peça um ajuste ao agente de artefatos"}">${esc(comandoAtual)}</textarea>
+          <button class="btn p" id="enviar-comando" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""}>Enviar</button>
+        </div>
+      </div>
+    </div>
+    ${a.erro_acao ? `<div class="alerta"><b>Falha no Movidesk:</b> ${esc(a.erro_acao)} ${a.acao_com_erro ? `<button class="btn" id="tentar" style="margin-left:8px">Tentar de novo</button>` : ""}</div>` : ""}
+    ${a.cliente_respondeu ? '<div class="note">O cliente respondeu depois do último envio.</div>' : ""}
+    ${pendente ? '<div class="note destaque">O agente de artefatos fez perguntas. <a id="ver-perguntas">Responder na conversa</a></div>' : ""}
+    <div class="faixa-dados">
+      <span><i>Cliente</i>${esc(a.solicitante || "—")}</span>
+      <span><i>Entidade</i>${esc(a.entidade || "—")}</span>
+      <span><i>Linha</i><select class="inp mini" id="trocar-linha">${Object.entries(LINHAS).map(([k, v]) => `<option value="${k}" ${k === a.linha ? "selected" : ""}>${esc(v.nome)}</option>`).join("")}</select></span>
+      ${ehMd ? `<span><i>Fila</i>${esc(a.fila || "—")}</span><span><i>Status</i>${esc(a.status_externo || "—")}</span><span><i>Responsável</i>${esc(a.responsavel_externo || "—")}</span>` : ""}
+    </div>
+    <div class="att">
+      <div class="box col-hist"><h4>Histórico do ${ehMd ? "ticket" : "chat"} <span class="muted" style="font-weight:400">${(a.historico || []).length} mensagens</span></h4>
+        <div class="in hist">${(a.historico || []).length ? a.historico.map((h) => `<div class="msg ${msgCls(h)}"><div class="who">${esc(h.autor)} ${h.tipo === "interna" ? "· nota interna" : ""} ${h.data ? "· " + esc(h.data) : ""}</div>${esc(h.texto).replace(/\n/g, "<br>")}</div>`).join("") : `<div class="msg cli">${esc(a.descricao || "Sem histórico.")}</div>`}</div>
+      </div>
       <div class="col-meio">
-        <div class="box"><h4>Análise do ${esc(a.linha === "sem_linha" ? "agente" : "Agente " + l.nome)} ${a.confianca ? `<span class="conf">Confiança ${esc(a.confianca)}</span>` : ""}</h4>
+        <div class="box"><h4>Análise do ${esc(a.linha === "sem_linha" ? "agente" : "Agente " + l.nome)}</h4>
           <div class="in">
             ${a.etapa === "trabalhando" ? `<div class="note">O agente está trabalhando: ${esc((a.progresso || []).slice(-1)[0] || "na fila")}</div>` : ""}
             ${a.diagnostico ? `<div class="diag"><b>Diagnóstico.</b> ${esc(a.diagnostico).replace(/\n/g, "<br>")}</div>` : ""}
             ${(a.perguntas || []).map((q) => `<div class="pergunta">❓ ${esc(q)}</div>`).join("")}
             <div style="font-size:12.5px;font-weight:600;margin:6px 0">Resposta ao cliente <span class="muted" style="font-weight:400">— edite à vontade; a Central aprende com o que você enviar</span></div>
             <textarea id="rascunho" data-id="${esc(a.id)}" placeholder="${a.etapa === "novo" ? "Sem rascunho ainda. Use “Gerar rascunho” ou escreva a resposta." : ""}">${esc(rascunhoAtual ?? a.rascunho ?? "")}</textarea>
-            <div class="btns">
-              ${ehMd ? '<button class="btn p" data-a="enviar">Enviar ao cliente</button>' : '<button class="btn p" data-a="copiar">Copiar e marcar como respondido</button>'}
-              <button class="btn" data-a="salvar">Salvar sem enviar</button>
-              <button class="btn" data-a="ajuste">Pedir ajuste ao agente</button>
-              <button class="btn g" data-a="aprender">Guardar como aprendizado</button>
-              ${["novo", "revisao"].includes(a.etapa) ? '<button class="btn" data-a="gerar">Gerar rascunho</button>' : ""}
-            </div>
-            <div class="btns">
-              <button class="btn" data-a="concluir">Concluir</button>
-              <button class="btn" data-a="remover">Remover da Central</button>
-              <a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">Abrir no ${ehMd ? "Movidesk" : "BootComp"}</a>
-              ${!art.estado && !estado.novoPedido ? '<button class="btn" data-a="novo-pedido">Pedir artefato (relatório ou script)</button>' : ""}
-            </div>
+            ${(a.fontes || []).length ? `<div class="fontes-linha"><span class="muted">Fontes:</span> ${(a.fontes || []).map((f) => `<span class="fonte-chip">${fonteIc(f)} ${fonteTxt(f)}</span>`).join("")}</div>` : ""}
           </div>
         </div>
         ${cartaoArtefato(art, a)}
       </div>
-      <div class="box conversa">
-        <h4><span>Conversa</span>
-          <span class="abas"><button class="aba ${canal === "linha" ? "on" : ""}" data-canal="linha">${esc(nomeLinha)}</button><button class="aba ${canal === "artefatos" ? "on" : ""}" data-canal="artefatos">Agente de artefatos${art.estado === "pergunta" ? ' <span class="ponto"></span>' : ""}</button></span>
-        </h4>
-        <div class="in fluxo" id="fluxo">
-          ${msgs.map((m) => `<div class="msg ${m.autor === "voce" ? "voc" : m.autor === "artefatos" ? "art" : "age"}"><div class="who">${esc(quem(m))}</div>${linkar(esc(m.texto)).replace(/\n/g, "<br>")}</div>`).join("") ||
-            `<div class="vazio">${canal === "linha" ? "Pergunte ao agente sobre este atendimento: o que verificar, por que, ou peça outra versão da resposta." : art.estado ? "Sem mensagens ainda." : "Ainda não há pedido de artefato neste atendimento."}</div>`}
-          ${canal === "artefatos" && ativoArt ? `<div class="note">${esc((a.progresso || []).slice(-1)[0] || "Agente de artefatos trabalhando")}…</div>` : ""}
-        </div>
-        <div class="comando">
-          <textarea id="pergunta" rows="2" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""} placeholder="${canal === "linha" ? "Comando para o " + esc(nomeLinha) + " (Enter envia, Shift+Enter quebra a linha)" : ativoArt ? "Aguarde: o agente de artefatos está trabalhando" : !art.estado ? "Crie o pedido de artefato primeiro" : art.estado === "pergunta" ? "Responda ao agente de artefatos" : "Peça um ajuste ao agente de artefatos"}"></textarea>
-          <button class="btn p" id="enviar-comando" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""}>Enviar</button>
-        </div>
-      </div>
     </div>`;
+  const alternar = (abrir) => { estado.conversaAberta = abrir; $("#painel-conversa").classList.toggle("aberta", abrir); $("#abrir-conversa").classList.toggle("on", abrir); if (abrir) { const f = $("#fluxo"); f.scrollTop = f.scrollHeight; $("#pergunta").focus(); } };
+  $("#abrir-conversa").onclick = () => alternar(!estado.conversaAberta);
+  $("#fechar-conversa").onclick = () => alternar(false);
+  if ($("#ver-perguntas")) $("#ver-perguntas").onclick = () => { estado.canal = "artefatos"; estado.conversaAberta = true; carregarAtendimento(); };
+  document.onkeydown = (e) => { if (e.key === "Escape" && estado.tela === "atendimento" && estado.conversaAberta) alternar(false); };
   $("#voltar").onclick = () => ir("painel");
   if ($("#tentar")) $("#tentar").onclick = () => acao(async () => { await api(`/api/acoes/${a.acao_com_erro}/tentar`, "POST"); acordarExtensao(); await carregarAtendimento(); }, "Nova tentativa na fila (retoma só o que faltou)");
   $("#trocar-linha").onchange = (e) => acao(() => api(`/api/atendimentos/${a.id}/linha`, "POST", { linha: e.target.value }), "Linha alterada");

@@ -441,6 +441,16 @@ async def ws(websocket: WebSocket):
 
 # ---------- tela ----------
 
+@app.middleware("http")
+async def conferir_versao_da_tela(request, call_next):
+    """A tela sempre confere com a Central se há versão nova (responde 304 quando não mudou)."""
+    resposta = await call_next(request)
+    caminho = request.url.path
+    if caminho == "/" or caminho.startswith("/static/"):
+        resposta.headers["Cache-Control"] = "no-cache"
+    return resposta
+
+
 if ESTATICOS.exists():
     app.mount("/static", StaticFiles(directory=ESTATICOS), name="static")
 
