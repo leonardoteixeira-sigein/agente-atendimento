@@ -205,17 +205,20 @@ async function carregarAtendimento() {
       </div>
       <div class="conversa ${estado.conversaAberta ? "aberta" : ""}" id="painel-conversa">
         <div class="conv-cab">
-          <span class="abas"><button class="aba ${canal === "linha" ? "on" : ""}" data-canal="linha">${esc(nomeLinha)}</button><button class="aba ${canal === "artefatos" ? "on" : ""}" data-canal="artefatos">Agente de artefatos${pendente ? ' <span class="ponto"></span>' : ""}</button></span>
+          <div class="conv-tit"><b>Conversa</b><span>${canal === "artefatos" ? (ativoArt ? "Agente de artefatos trabalhando…" : "Relatórios e scripts no Studio") : "Dúvidas e ajustes deste atendimento"}</span></div>
           <button class="fechar" id="fechar-conversa" title="Fechar (Esc)">✕</button>
+        </div>
+        <div class="conv-abas">
+          <span class="abas"><button class="aba ${canal === "linha" ? "on" : ""}" data-canal="linha">${esc(nomeLinha)}</button><button class="aba ${canal === "artefatos" ? "on" : ""}" data-canal="artefatos">Agente de artefatos${pendente ? ' <span class="ponto"></span>' : ""}</button></span>
         </div>
         <div class="fluxo" id="fluxo">
           ${msgs.map((m) => `<div class="msg ${m.autor === "voce" ? "voc" : m.autor === "artefatos" ? "art" : "age"}"><div class="who">${esc(quem(m))}</div>${linkar(esc(m.texto)).replace(/\n/g, "<br>")}</div>`).join("") ||
-            `<div class="vazio">${canal === "linha" ? "Pergunte ao agente sobre este atendimento: o que verificar, por que, ou peça outra versão da resposta." : art.estado ? "Sem mensagens ainda." : "Ainda não há pedido de artefato neste atendimento."}</div>`}
+            `<div class="vazio conv-vazio"><div class="conv-vazio-ic">💬</div>${canal === "linha" ? "Pergunte ao agente sobre este atendimento: o que verificar, por que, ou peça outra versão da resposta." : art.estado ? "Sem mensagens ainda." : "Ainda não há pedido de artefato neste atendimento."}</div>`}
           ${canal === "artefatos" && ativoArt ? `<div class="note">${esc((a.progresso || []).slice(-1)[0] || "Agente de artefatos trabalhando")}…</div>` : ""}
         </div>
         <div class="comando">
           <textarea id="pergunta" rows="2" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""} placeholder="${canal === "linha" ? "Comando para o " + esc(nomeLinha) + " (Enter envia, Shift+Enter quebra a linha)" : ativoArt ? "Aguarde: o agente de artefatos está trabalhando" : !art.estado ? "Crie o pedido de artefato primeiro" : art.estado === "pergunta" ? "Responda ao agente de artefatos" : "Peça um ajuste ao agente de artefatos"}">${esc(comandoAtual)}</textarea>
-          <button class="btn p" id="enviar-comando" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""}>Enviar</button>
+          <button class="enviar-ic" id="enviar-comando" title="Enviar (Enter)" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""}>➤</button>
         </div>
       </div>
     </div>

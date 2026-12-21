@@ -175,6 +175,49 @@
   code.chave{background:#f1f3f7;border-radius:6px;padding:4px 8px;font-size:12px;word-break:break-all}
   .linhacor{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;vertical-align:middle}
   td .btn{padding:4px 8px;font-size:12px}
+  /* conversa suspensa: acabamento */
+  .conversa{border:1px solid #dde3ec;border-radius:14px;box-shadow:0 1px 2px rgba(20,33,61,.06),0 16px 40px -8px rgba(20,33,61,.22);
+    overflow:visible;transform-origin:top right}
+  .conversa.aberta{animation:conv-entra .16s ease-out}
+  @keyframes conv-entra{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+  .conversa::before{content:"";position:absolute;top:-6px;right:84px;width:11px;height:11px;background:var(--panel);
+    border-left:1px solid #dde3ec;border-top:1px solid #dde3ec;transform:rotate(45deg)}
+  .conv-cab{border:0;padding:12px 14px 6px;align-items:flex-start}
+  .conv-tit{display:flex;flex-direction:column;gap:1px}
+  .conv-tit b{font-size:13.5px}
+  .conv-tit span{font-size:11.5px;color:var(--muted)}
+  .conv-abas{padding:4px 14px 10px;border-bottom:1px solid #eef1f5}
+  .conv-abas .abas{display:flex;width:100%}
+  .conv-abas .aba{flex:1;padding:6px 8px;font-size:12.5px}
+  .conversa .fluxo{padding:14px;background:#fafbfd;display:flex;flex-direction:column;gap:2px;border-radius:0}
+  .conversa .msg{max-width:86%;border:0;border-radius:12px;padding:8px 11px;font-size:13px;box-shadow:0 1px 1px rgba(20,33,61,.04);margin-bottom:8px}
+  .conversa .msg .who{font-size:10.5px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;margin-bottom:2px}
+  .conversa .msg.voc{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+  .conversa .msg.voc .who{color:rgba(255,255,255,.75)}
+  .conversa .msg.voc a{color:#fff}
+  .conversa .msg.age{align-self:flex-start;background:#fff;border:1px solid #e6ebf2;border-bottom-left-radius:4px}
+  .conversa .msg.art{align-self:flex-start;background:#f6f3ff;border:1px solid #e7e0ff;border-bottom-left-radius:4px}
+  .conversa .msg.age .who{color:var(--accent)} .conversa .msg.art .who{color:#6d4fd8}
+  .conversa .note{align-self:center;font-size:12px;margin:4px 0}
+  .conv-vazio{margin:auto;max-width:280px;line-height:1.5}
+  .conv-vazio-ic{font-size:26px;opacity:.5;margin-bottom:6px}
+  .conversa .comando{border-top:1px solid #eef1f5;padding:10px 12px;background:var(--panel);border-radius:0 0 14px 14px;align-items:center}
+  .conversa .comando textarea{border-radius:20px;padding:9px 14px;background:#f5f7fa;border-color:transparent;min-height:38px;transition:border-color .12s,background .12s}
+  .conversa .comando textarea:focus{outline:0;background:#fff;border-color:#bcd0ff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .enviar-ic{width:36px;height:36px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:14px;cursor:pointer;flex-shrink:0;
+    display:grid;place-items:center;transition:transform .1s,background .12s}
+  .enviar-ic:hover{background:#1d4ed8}.enviar-ic:active{transform:scale(.94)}
+  .enviar-ic:disabled{background:#cbd5e1;cursor:not-allowed}
+  .conversa .fechar{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:13px}
+  .conversa .fluxo{scrollbar-width:thin;scrollbar-color:#cfd7e3 transparent}
+  .conversa .fluxo::-webkit-scrollbar{width:6px}
+  .conversa .fluxo::-webkit-scrollbar-thumb{background:#cfd7e3;border-radius:6px}
+  .conversa .fluxo::-webkit-scrollbar-button{display:none}
+  /* menu Mais: acabamento */
+  .mais-menu{border-color:#dde3ec;border-radius:10px;padding:4px;gap:2px;box-shadow:0 12px 28px -6px rgba(20,33,61,.22);animation:conv-entra .12s ease-out}
+  .mais-menu .btn{border:0;background:transparent;text-align:left;padding:7px 10px;border-radius:7px}
+  .mais-menu .btn:hover{background:#f1f4f9}
+  .mais-menu .btn[data-a="remover"]{color:var(--bad)}
   /* menu lateral */
   .navitem{gap:10px;justify-content:flex-start}
   .navitem .n{margin-left:auto}
@@ -237,6 +280,8 @@
     .att-acoes .btn{flex-shrink:0}
     .mais-menu{position:fixed;left:12px;right:12px;top:auto;bottom:12px;z-index:70}
     .conversa{position:fixed;left:0;right:0;top:auto;bottom:0;width:100%;height:82vh;border-radius:14px 14px 0 0;z-index:60}
+    .conversa::before{display:none}
+    .conversa .comando{border-radius:0}
     .faixa-dados{gap:4px 12px}
     .kv{grid-template-columns:90px 1fr}
     .toast{left:12px;right:12px;max-width:none}
