@@ -64,6 +64,9 @@ Para ligar ou desligar, use **Configurações › Ações automáticas**. No pil
 - `dados\chave.txt`: a chave usada pela extensão e pelo agente local. Trate como senha.
 - `agentes\*.md`: as instruções de cada agente. `agentes\_regras.md` traz as regras que valem para todos,
   entre elas responder só em JSON.
+- `central\conhecimento`: a central de ajuda Betha que o agente consulta. Depois de acrescentar ou mudar um
+  arquivo, regrave o mapa `INDICE.md` (o agente o usa para ler só a seção certa; um teste avisa se ficou velho):
+  `.venv\Scripts\python -m central.indice_conhecimento`
 - `dados\navegador-studio`: o perfil do navegador da Central (login do Studio). Trate como senha.
 - `.env`: as configurações: filas, horário, status, macros e o modelo do Claude (`CLAUDE_MODELO=sonnet`).
 

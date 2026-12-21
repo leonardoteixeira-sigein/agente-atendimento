@@ -14,6 +14,32 @@ TODAS = frozenset({"contabil", "tesouraria", "planejamento", "prestacao"})
 _PASTA_LINHA = {"contabil": {"contabil"}, "tesouraria": {"tesouraria"}, "planejamento": {"planejamento"},
                 "prestacao-de-contas": {"prestacao"}}
 K1, B = 1.4, 0.75
+TAMANHO_TRECHO = 1800  # trecho maior vira partes: nada da base fica de fora e o pacote leva só o pedaço útil
+INDICE = "INDICE.md"  # mapa da base para o agente (gerado por central.indice_conhecimento); não entra na busca
+
+
+def _partes(corpo: str, limite: int = TAMANHO_TRECHO) -> list[str]:
+    """Divide um corpo longo em partes de até `limite` caracteres: entre parágrafos e, num parágrafo grande demais
+    (código sem linha em branco), entre linhas."""
+    if len(corpo) <= limite:
+        return [corpo]
+    sep = "\n\n" if re.search(r"\n\s*\n", corpo) else "\n"
+    pedacos = re.split(r"\n\s*\n", corpo) if sep == "\n\n" else corpo.split("\n")
+    partes, atual = [], ""
+    for pedaco in pedacos:
+        if len(pedaco) > limite and sep == "\n\n":
+            if atual:
+                partes.append(atual)
+            *meio, atual = _partes(pedaco, limite)
+            partes += meio
+        elif atual and len(atual) + len(pedaco) + len(sep) > limite:
+            partes.append(atual)
+            atual = pedaco
+        else:
+            atual = f"{atual}{sep}{pedaco}" if atual else pedaco
+    if atual:
+        partes.append(atual)
+    return partes
 
 
 def _linhas_do_arquivo(rel: Path) -> frozenset[str]:
@@ -44,12 +70,16 @@ def trechos() -> list[dict]:
     saida = []
     for arq in sorted(PASTA.rglob("*.md")):
         rel = arq.relative_to(PASTA)
+        if rel.as_posix() == INDICE:
+            continue
         texto = arq.read_text(encoding="utf-8")
         m = re.search(r"^#\s+(.*)", texto, re.M)
         titulo_arquivo = m.group(1).strip() if m else arq.stem
         for titulo, corpo in _dividir(texto, titulo_arquivo):
-            saida.append({"titulo": titulo, "texto": corpo[:3000], "origem": rel.as_posix(),
-                          "linhas": set(_linhas_do_arquivo(rel))})
+            partes = _partes(corpo)
+            for i, parte in enumerate(partes, 1):
+                saida.append({"titulo": f"{titulo} (parte {i}/{len(partes)})" if len(partes) > 1 else titulo,
+                              "texto": parte, "origem": rel.as_posix(), "linhas": set(_linhas_do_arquivo(rel))})
     return saida
 
 

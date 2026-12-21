@@ -16,6 +16,23 @@ def test_trechos_carregam():
     assert any("tesouraria" in t["linhas"] for t in ts)
 
 
+def test_trechos_nao_perdem_texto():
+    """Seção longa vira partes (nenhum texto cortado) e o índice não entra na busca."""
+    ts = central_ajuda.trechos()
+    assert all(len(t["texto"]) <= 4000 for t in ts)
+    assert not any(t["origem"] == central_ajuda.INDICE for t in ts)
+    corpo = "\n\n".join(f"parágrafo {i} " + "x" * 300 for i in range(20))
+    partes = central_ajuda._partes(corpo)
+    assert len(partes) > 1 and all(len(p) <= central_ajuda.TAMANHO_TRECHO for p in partes)
+    assert "\n\n".join(partes) == corpo
+
+
+def test_indice_em_dia():
+    """INDICE.md bate com a base: depois de mexer em central/conhecimento, rode python -m central.indice_conhecimento."""
+    from central import indice_conhecimento
+    assert (central_ajuda.PASTA / central_ajuda.INDICE).read_text(encoding="utf-8") == indice_conhecimento.gerar()
+
+
 def test_buscar_trecho_cnab():
     achados = central_ajuda.buscar_trechos("remessa CNAB240 rejeitada", "tesouraria")
     assert achados
