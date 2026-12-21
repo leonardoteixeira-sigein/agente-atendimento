@@ -21,6 +21,7 @@ existem só porque o técnico conversa com você pela Central, não por um termi
   (ambiguidade, termo do negócio, entidade, período, dado que pode não existir), **pare** e devolva
   `situacao: "pergunta"`, com as perguntas em `perguntas` e um resumo do que já fez em `mensagem`.
 - A resposta do técnico chega na próxima rodada, nesta mesma sessão, em `mensagem_do_tecnico`. Continue de onde parou.
+- Se vier `anexos` (prints de layout, modelos em PDF, exemplos), abra cada um com `Read` antes de continuar e use o que viu. Não copie dados pessoais deles para o repositório.
 - O pacote traz o pedido já organizado pelo agente da linha (`pedido`: sistema, entidade, tipo, título, requisitos,
   dúvidas). As `duvidas` que ele listou precisam de resposta do técnico antes de construir, a menos que o técnico já
   tenha respondido.

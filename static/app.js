@@ -149,6 +149,56 @@ function cartao(a) {
 
 $("#quadro").addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) ir("atendimento", c.dataset.id); });
 
+// ---------- anexos da conversa ----------
+const ACEITOS = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".txt", ".csv", ".xml", ".json", ".log", ".md"];
+const LIMITE_ANEXO_MB = 10, MAXIMO_ANEXOS = 5;
+estado.anexosPendentes = {};
+
+function lerBase64(arquivo) {
+  return new Promise((ok, falha) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",", 2)[1] || "");
+    r.onerror = () => falha(r.error);
+    r.readAsDataURL(arquivo);
+  });
+}
+
+async function adicionarAnexos(aid, arquivos) {
+  const lista = (estado.anexosPendentes[aid] = estado.anexosPendentes[aid] || []);
+  for (const f of arquivos) {
+    let nome = f.name || "print.png";
+    if (/^image\.(png|jpe?g)$/i.test(nome) || !f.name) {  // print colado do Windows chega como "image.png"
+      const h = new Date(); nome = `print-${String(h.getHours()).padStart(2, "0")}${String(h.getMinutes()).padStart(2, "0")}${String(h.getSeconds()).padStart(2, "0")}.png`;
+    }
+    const ext = (nome.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+    if (!ACEITOS.includes(ext)) return `O tipo de “${nome}” não é aceito. Use imagem, PDF ou texto.`;
+    if (f.size > LIMITE_ANEXO_MB * 1024 * 1024) return `“${nome}” passa de ${LIMITE_ANEXO_MB} MB.`;
+    if (lista.length >= MAXIMO_ANEXOS) return `No máximo ${MAXIMO_ANEXOS} anexos por mensagem.`;
+    const imagem = f.type.startsWith("image/");
+    lista.push({ nome, tamanho: f.size, imagem, dados: await lerBase64(f), url: imagem ? URL.createObjectURL(f) : "" });
+  }
+  return "";
+}
+
+function tamanhoTxt(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB"; }
+function iconeAnexo(nome) { return /\.pdf$/i.test(nome) ? "📄" : /\.(png|jpe?g|gif|webp)$/i.test(nome) ? "🖼" : "📝"; }
+
+function pendentesHtml(aid) {
+  const lista = estado.anexosPendentes[aid] || [];
+  if (!lista.length) return "";
+  return `<div class="anexos-pend">${lista.map((x, i) => `<div class="anexo-pend" title="${esc(x.nome)}">${x.imagem ? `<img src="${x.url}" alt="">` : `<span class="ic">${iconeAnexo(x.nome)}</span>`}<span class="nm">${esc(x.nome)}<small>${tamanhoTxt(x.tamanho)}</small></span><button data-tirar="${i}" title="Tirar">✕</button></div>`).join("")}</div>`;
+}
+
+function anexosDaMsg(aid, anexos) {
+  if (!anexos || !anexos.length) return "";
+  return `<div class="anexos-msg">${anexos.map((x) => {
+    const url = `/api/atendimentos/${encodeURIComponent(aid)}/anexos/${encodeURIComponent(x.arquivo)}`;
+    return x.tipo === "imagem"
+      ? `<a class="anexo-img" href="${url}" target="_blank" rel="noopener" title="${esc(x.nome)}"><img src="${url}" alt="${esc(x.nome)}"></a>`
+      : `<a class="anexo-arq" href="${url}" target="_blank" rel="noopener">${iconeAnexo(x.nome)} ${esc(x.nome)}</a>`;
+  }).join("")}</div>`;
+}
+
 // ---------- atendimento ----------
 async function carregarAtendimento() {
   const el = $("#tela-atendimento");
@@ -217,11 +267,14 @@ async function carregarAtendimento() {
           <span class="abas"><button class="aba ${canal === "linha" ? "on" : ""}" data-canal="linha">${esc(nomeLinha)}</button><button class="aba ${canal === "artefatos" ? "on" : ""}" data-canal="artefatos">Agente de artefatos${pendente ? ' <span class="ponto"></span>' : ""}</button></span>
         </div>
         <div class="fluxo" id="fluxo">
-          ${msgs.map((m) => `<div class="msg ${m.autor === "voce" ? "voc" : m.autor === "artefatos" ? "art" : "age"}"><div class="who">${esc(quem(m))}</div>${linkar(esc(m.texto)).replace(/\n/g, "<br>")}</div>`).join("") ||
+          ${msgs.map((m) => `<div class="msg ${m.autor === "voce" ? "voc" : m.autor === "artefatos" ? "art" : "age"}"><div class="who">${esc(quem(m))}</div>${linkar(esc(m.texto)).replace(/\n/g, "<br>")}${anexosDaMsg(a.id, m.anexos)}${m.alterou_resposta ? '<div class="marca-resp">✎ Resposta ao cliente atualizada</div>' : ""}</div>`).join("") ||
             `<div class="vazio conv-vazio"><div class="conv-vazio-ic">💬</div>${canal === "linha" ? "Pergunte ao agente sobre este atendimento: o que verificar, por que, ou peça outra versão da resposta." : art.estado ? "Sem mensagens ainda." : "Ainda não há pedido de artefato neste atendimento."}</div>`}
           ${canal === "artefatos" && ativoArt ? `<div class="note">${esc((a.progresso || []).slice(-1)[0] || "Agente de artefatos trabalhando")}…</div>` : ""}
         </div>
+        ${pendentesHtml(a.id)}
         <div class="comando">
+          <button class="anexar-ic" id="anexar" title="Anexar print, PDF ou texto (ou cole com Ctrl+V / arraste para cá)" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""}>📎</button>
+          <input type="file" id="anexo-arq" multiple hidden accept="${ACEITOS.join(",")}">
           <textarea id="pergunta" rows="2" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""} placeholder="${canal === "linha" ? "Comando para o " + esc(nomeLinha) + " (Enter envia, Shift+Enter quebra a linha)" : ativoArt ? "Aguarde: o agente de artefatos está trabalhando" : !art.estado ? "Crie o pedido de artefato primeiro" : art.estado === "pergunta" ? "Responda ao agente de artefatos" : "Peça um ajuste ao agente de artefatos"}">${esc(comandoAtual)}</textarea>
           <button class="enviar-ic" id="enviar-comando" title="Enviar (Enter)" ${canal === "artefatos" && (ativoArt || !art.estado) ? "disabled" : ""}>➤</button>
         </div>
@@ -272,11 +325,34 @@ async function carregarAtendimento() {
   const fluxo = $("#fluxo"); fluxo.scrollTop = fluxo.scrollHeight;
   const enviarComando = () => {
     const campo = $("#pergunta"); const texto = campo.value.trim();
-    if (!texto || campo.disabled) return;
+    const lista = estado.anexosPendentes[a.id] || [];
+    if ((!texto && !lista.length) || campo.disabled) return;
     campo.value = "";
-    acao(async () => { await api(`/api/atendimentos/${a.id}/mensagem`, "POST", { texto, canal }); await carregarAtendimento(); },
-      canal === "artefatos" ? "Enviado ao agente de artefatos" : "Enviado ao agente");
+    acao(async () => {
+      await api(`/api/atendimentos/${a.id}/mensagem`, "POST", { texto, canal, anexos: lista.map((x) => ({ nome: x.nome, dados: x.dados })) });
+      estado.anexosPendentes[a.id] = [];
+      await carregarAtendimento();
+    }, canal === "artefatos" ? "Enviado ao agente de artefatos" : "Enviado ao agente");
   };
+  const juntar = async (arquivos) => {
+    if ($("#pergunta").disabled) return;
+    const erro = await adicionarAnexos(a.id, arquivos);
+    if (erro) toast(erro, true);
+    carregarAtendimento();
+  };
+  $("#anexar").onclick = () => $("#anexo-arq").click();
+  $("#anexo-arq").onchange = (e) => juntar([...e.target.files]);
+  $("#pergunta").onpaste = (e) => {
+    const arquivos = [...(e.clipboardData?.files || [])];
+    if (arquivos.length) { e.preventDefault(); juntar(arquivos); }
+  };
+  const painel = $("#painel-conversa");
+  painel.ondragover = (e) => { e.preventDefault(); painel.classList.add("arrastando"); };
+  painel.ondragleave = (e) => { if (!painel.contains(e.relatedTarget)) painel.classList.remove("arrastando"); };
+  painel.ondrop = (e) => { e.preventDefault(); painel.classList.remove("arrastando"); juntar([...e.dataTransfer.files]); };
+  el.querySelectorAll("[data-tirar]").forEach((b) => (b.onclick = () => {
+    estado.anexosPendentes[a.id].splice(Number(b.dataset.tirar), 1); carregarAtendimento();
+  }));
   $("#pergunta").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarComando(); } };
   $("#enviar-comando").onclick = enviarComando;
   if ($("#enviar-artefato")) $("#enviar-artefato").onclick = () => enviarArtefato(a);

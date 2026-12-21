@@ -112,10 +112,13 @@ def config_mcp_navegador(cfg: Config) -> Path:
     return arq
 
 
-def montar_comando(cfg: Config, sistema_arq: str, contrato: dict, sessao: str, artefato: bool = False) -> list[str]:
-    cmd = [cfg.claude, "-p", "--output-format", "json", "--json-schema", json.dumps(contrato, ensure_ascii=False),
-           "--strict-mcp-config", "--model", cfg.modelo_artefatos if artefato else cfg.modelo,
-           "--append-system-prompt-file", sistema_arq]
+def montar_comando(cfg: Config, sistema_arq: str, contrato: dict, sessao: str, artefato: bool = False,
+                   pasta_anexos: str = "") -> list[str]:
+    cmd = [cfg.claude, "-p", "--output-format", "json", "--json-schema", json.dumps(contrato, ensure_ascii=False)]
+    if pasta_anexos:  # prints e PDFs que o técnico mandou na conversa: o agente só pode ler esta pasta a mais
+        cmd += ["--add-dir", pasta_anexos]
+    cmd += ["--strict-mcp-config", "--model", cfg.modelo_artefatos if artefato else cfg.modelo,
+            "--append-system-prompt-file", sistema_arq]
     if artefato:
         cmd += ["--mcp-config", str(config_mcp_navegador(cfg)), "--allowedTools", FERRAMENTAS_ARTEFATO,
                 "--permission-mode", "acceptEdits"]
@@ -127,9 +130,10 @@ def montar_comando(cfg: Config, sistema_arq: str, contrato: dict, sessao: str, a
 
 
 def _chamar(cfg: Config, sistema: str, contrato: dict, sessao: str, entrada: str, executar,
-            artefato: bool = False) -> tuple[dict, str]:
+            artefato: bool = False, pasta_anexos: str = "") -> tuple[dict, str]:
     """Roda o Claude Code uma vez. Devolve (saída JSON do CLI, texto bruto para diagnóstico)."""
-    r = executar(montar_comando(cfg, sistema, contrato, sessao, artefato), input=entrada, capture_output=True,
+    r = executar(montar_comando(cfg, sistema, contrato, sessao, artefato, pasta_anexos), input=entrada,
+                 capture_output=True,
                  text=True, encoding="utf-8", errors="replace",
                  timeout=TEMPO_MAXIMO_ARTEFATO if artefato else TEMPO_MAXIMO,
                  cwd=str(cfg.artefatos if artefato else CONHECIMENTO))
@@ -164,8 +168,9 @@ def rodar(pacote: dict, cfg: Config, executar=subprocess.run) -> dict:
                if artefato else "Pacote de atendimento (responda só com o JSON do contrato):\n") + json.dumps(
         enviado, ensure_ascii=False)
     sessao = pacote.get("sessao") or ""
+    pasta_anexos = str(pacote.get("pasta_anexos") or "")
     try:
-        saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, entrada, executar, artefato)
+        saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, entrada, executar, artefato, pasta_anexos)
     except subprocess.TimeoutExpired:
         return {"pacote_id": pid, "erro": f"O Claude passou de {tempo // 60} minutos sem terminar."}
     except OSError as e:
@@ -186,7 +191,8 @@ def rodar(pacote: dict, cfg: Config, executar=subprocess.run) -> dict:
         except ValueError:
             if tentativa == 1 or not sessao:
                 break
-            saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, PEDIDO_SO_JSON, executar, artefato)
+            saida, bruto = _chamar(cfg, str(sistema), contrato, sessao, PEDIDO_SO_JSON, executar, artefato,
+                                   pasta_anexos)
             sessao = saida.get("session_id") or sessao
     return {"pacote_id": pid, "erro": "O Claude não respondeu em JSON no formato do contrato.", "sessao": sessao}
 

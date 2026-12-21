@@ -218,6 +218,27 @@
   .mais-menu .btn{border:0;background:transparent;text-align:left;padding:7px 10px;border-radius:7px}
   .mais-menu .btn:hover{background:#f1f4f9}
   .mais-menu .btn[data-a="remover"]{color:var(--bad)}
+  /* anexos da conversa */
+  .anexar-ic{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:16px;line-height:1;color:var(--muted)}
+  .anexar-ic:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}
+  .anexar-ic:disabled{opacity:.4;cursor:not-allowed}
+  .anexos-pend{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 0;border-top:1px solid var(--line);background:#fafbfd}
+  .anexos-pend + .comando{border-top:0}
+  .anexo-pend{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 4px 4px 4px;max-width:200px}
+  .anexo-pend img{width:34px;height:34px;object-fit:cover;border-radius:5px}
+  .anexo-pend .ic{width:34px;text-align:center;font-size:18px}
+  .anexo-pend .nm{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;flex-direction:column;min-width:0}
+  .anexo-pend .nm small{color:var(--muted);font-size:11px}
+  .anexo-pend button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:12px;padding:2px 4px}
+  .anexo-pend button:hover{color:#c0392b}
+  .anexos-msg{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .anexo-img img{display:block;max-width:180px;max-height:130px;border-radius:7px;border:1px solid rgba(0,0,0,.08);background:#fff}
+  .anexo-arq{display:inline-flex;gap:4px;align-items:center;font-size:12px;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,.85);color:var(--text);text-decoration:none;border:1px solid rgba(0,0,0,.08)}
+  .msg.voc .anexo-arq{color:var(--text)}
+  .marca-resp{margin-top:6px;font-size:11.5px;font-weight:600;color:#1f7a4d;background:#e8f6ee;border-radius:5px;padding:2px 7px;display:inline-block}
+  .conversa.arrastando{outline:2px dashed var(--accent);outline-offset:-6px}
+  .conversa.arrastando .fluxo::after{content:"Solte aqui para anexar";display:block;text-align:center;color:var(--accent);font-weight:600;padding:10px}
+
   /* menu lateral */
   .navitem{gap:10px;justify-content:flex-start}
   .navitem .n{margin-left:auto}

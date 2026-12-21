@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from . import agentes, ajustes, banco, casos, coleta, config, lgpd, movidesk, ponte, regras, tempo_real, trabalho
+from . import agentes, ajustes, anexos, banco, casos, coleta, config, lgpd, movidesk, ponte, regras, tempo_real, trabalho
 from .modelos import AcaoMovidesk, Atendimento, Caso, Mensagem, agora
 from .triagem import LINHAS, NOMES
 
@@ -144,7 +144,8 @@ def detalhe(aid: str, db: Session = Depends(sessao)) -> dict:
             "responsavel_externo": a.responsavel_externo, "texto_enviado": a.texto_enviado,
             "progresso": a.progresso or [], "caso_usado_id": a.caso_usado_id, "link": _link(a),
             "acao_com_erro": acao_erro, "artefato": a.artefato or {},
-            "mensagens": [{"autor": m.autor, "canal": m.canal or "linha", "texto": m.texto, "criado_em": m.criado_em}
+            "mensagens": [{"autor": m.autor, "canal": m.canal or "linha", "texto": m.texto, "criado_em": m.criado_em,
+                           "anexos": m.anexos or [], "alterou_resposta": bool(m.alterou_resposta)}
                           for m in msgs]}
 
 
@@ -208,12 +209,33 @@ def ajuste(aid: str, dados: dict, db: Session = Depends(sessao)) -> dict:
 @app.post("/api/atendimentos/{aid}/mensagem")
 def mensagem(aid: str, dados: dict, db: Session = Depends(sessao)) -> dict:
     a = _obter(db, aid)
+    texto = str(dados.get("texto") or "").strip()
+    itens = dados.get("anexos") or []
+    if not texto and not itens:
+        raise HTTPException(422, "Escreva uma mensagem ou anexe um arquivo.")
     if dados.get("canal") == "artefatos":
-        return _artefato(db, a, mensagem=_texto(dados))
-    db.add(Mensagem(atendimento_id=a.id, autor="voce", texto=_texto(dados)))
+        _checar_artefato(a)
+    try:
+        salvos = anexos.guardar(a.id, itens)
+    except anexos.AnexoRecusado as e:
+        raise HTTPException(422, str(e)) from None
+    if dados.get("canal") == "artefatos":
+        return _artefato(db, a, mensagem=texto, anexos_msg=salvos)
+    db.add(Mensagem(atendimento_id=a.id, autor="voce", texto=texto, anexos=salvos))
     db.commit()
-    trabalho.pedir(db, a, "conversa", dados["texto"])
+    pedido = texto or "Analise o(s) anexo(s) que enviei nesta mensagem."
+    if salvos and texto:
+        pedido += " (veja os anexos desta mensagem)"
+    trabalho.pedir(db, a, "conversa", pedido)
     return {"ok": True}
+
+
+@app.get("/api/atendimentos/{aid}/anexos/{arquivo:path}")
+def baixar_anexo(aid: str, arquivo: str) -> FileResponse:
+    caminho = anexos.caminho(aid, arquivo)
+    if caminho is None:
+        raise HTTPException(404, "Anexo não encontrado.")
+    return FileResponse(caminho, filename=caminho.name.split("-", 1)[-1])
 
 
 @app.post("/api/atendimentos/{aid}/artefato")
@@ -226,13 +248,18 @@ def artefato(aid: str, dados: dict, db: Session = Depends(sessao)) -> dict:
     return _artefato(db, a, mensagem=str(dados.get("mensagem") or "").strip(), pedido=pedido)
 
 
-def _artefato(db: Session, a: Atendimento, mensagem: str = "", pedido: dict | None = None) -> dict:
+def _checar_artefato(a: Atendimento, pedido: dict | None = None) -> None:
     estado = (a.artefato or {}).get("estado")
     if estado in trabalho.ATIVOS_ARTEFATO:
         raise HTTPException(409, "O agente de artefatos já está trabalhando neste atendimento.")
     if pedido is None and not (a.artefato or {}).get("pedido"):
         raise HTTPException(422, "Não há pedido de artefato para enviar.")
-    trabalho.pedir_artefato(db, a, mensagem=mensagem, pedido=pedido)
+
+
+def _artefato(db: Session, a: Atendimento, mensagem: str = "", pedido: dict | None = None,
+              anexos_msg: list[dict] | None = None) -> dict:
+    _checar_artefato(a, pedido)
+    trabalho.pedir_artefato(db, a, mensagem=mensagem, pedido=pedido, anexos_msg=anexos_msg)
     return {"ok": True}
 
 

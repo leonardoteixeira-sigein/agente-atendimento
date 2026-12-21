@@ -181,3 +181,18 @@ def test_fila_de_artefatos_pede_so_artefatos(monkeypatch):
     monkeypatch.setattr(agente, "_http", http)
     assert agente.processar_um(CFG, fila="artefatos") is False
     assert pedidos == ["/api/agente/trabalho?fila=artefatos"]
+
+
+def test_comando_libera_a_pasta_de_anexos(tmp_path):
+    ex = Executar(_saida('{"resposta": "vi o print"}'))
+    agente.rodar({**PACOTE, "pasta_anexos": str(tmp_path / "anexos" / "abc")}, CFG._replace(pasta=tmp_path),
+                 executar=ex)
+    cmd = ex.chamadas[0][0]
+    assert cmd[cmd.index("--add-dir") + 1] == str(tmp_path / "anexos" / "abc")
+    assert cmd[cmd.index("--add-dir") + 2].startswith("--")  # a lista de pastas termina antes da próxima opção
+
+
+def test_comando_sem_anexos_nao_libera_pasta(tmp_path):
+    ex = Executar(_saida('{"resposta": "oi"}'))
+    agente.rodar(PACOTE, CFG._replace(pasta=tmp_path), executar=ex)
+    assert "--add-dir" not in ex.chamadas[0][0]

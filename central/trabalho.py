@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from . import agentes, casos, central_ajuda, lgpd, regras, tempo_real, triagem
+from . import agentes, anexos, casos, central_ajuda, lgpd, regras, tempo_real, triagem
 from .config import Config
 from .modelos import Ajuste, Atendimento, Caso, Mensagem, Pacote, agora
 
@@ -43,7 +43,8 @@ def _resumo(a: Atendimento) -> dict:
 def montar_pacote(db: Session, a: Atendimento, tipo: str, pedido: str = "") -> dict:
     texto = casos.texto_do_problema(a)
     linha = a.linha if a.linha in agentes.LINHAS else "contabil"
-    conversa = [{"autor": m.autor, "texto": m.texto} for m in db.scalars(
+    conversa = [{"autor": m.autor, "texto": m.texto, **({"anexos": anexos.absolutos(a.id, m.anexos)} if m.anexos else {})}
+                for m in db.scalars(
         select(Mensagem).where(Mensagem.atendimento_id == a.id,
                                     or_(Mensagem.canal.is_(None), Mensagem.canal != "artefatos")).order_by(Mensagem.id))]
     return {
@@ -57,6 +58,7 @@ def montar_pacote(db: Session, a: Atendimento, tipo: str, pedido: str = "") -> d
         "pedido_do_usuario": pedido,
         "rascunho_anterior": a.rascunho if tipo in ("ajuste", "conversa") else "",
         "conversa": conversa,
+        "pasta_anexos": anexos.pasta_se_existir(a.id),
         "contrato": agentes.contrato(tipo),
     }
 
@@ -145,7 +147,8 @@ def _limpar_pedido(a: Atendimento, pedido: dict) -> dict:
     return limpo
 
 
-def pedir_artefato(db: Session, a: Atendimento, mensagem: str = "", pedido: dict | None = None) -> Pacote:
+def pedir_artefato(db: Session, a: Atendimento, mensagem: str = "", pedido: dict | None = None,
+                   anexos_msg: list[dict] | None = None) -> Pacote:
     """O clique "Enviar ao agente de artefatos" (com pedido) ou a resposta do técnico a uma pergunta (mensagem)."""
     art = dict(a.artefato or {})
     if pedido is not None:
@@ -154,14 +157,16 @@ def pedir_artefato(db: Session, a: Atendimento, mensagem: str = "", pedido: dict
         raise ValueError("Sem pedido de artefato.")
     if art.get("estado") in ATIVOS_ARTEFATO:
         raise ValueError("O agente de artefatos já está trabalhando neste atendimento.")
-    if mensagem:
-        db.add(Mensagem(atendimento_id=a.id, autor="voce", canal="artefatos", texto=mensagem))
+    if mensagem or anexos_msg:
+        db.add(Mensagem(atendimento_id=a.id, autor="voce", canal="artefatos", texto=mensagem,
+                        anexos=anexos_msg or []))
     p = Pacote(atendimento_id=a.id, tipo="artefato", conteudo={})
     db.add(p)
     db.flush()
     p.conteudo = {
         "tipo": "artefato", "pacote_id": p.id, "pedido": art["pedido"], "mensagem_do_tecnico": mensagem,
         "ticket": {"origem": a.origem, "numero": a.chave_externa, "titulo": a.titulo, "entidade": a.entidade},
+        "anexos": anexos.absolutos(a.id, anexos_msg), "pasta_anexos": anexos.pasta_se_existir(a.id),
         "agente": agentes.perfil_artefatos(), "contrato": agentes.contrato("artefato"),
     }
     art["estado"] = "na_fila"
@@ -202,6 +207,9 @@ def receber_resultado(db: Session, dados: dict) -> None:
             a.artefato = {**(a.artefato or {}), "estado": "erro", "mensagem": str(erro)[:500]}
             db.add(Mensagem(atendimento_id=a.id, autor="artefatos", canal="artefatos",
                             texto=f"Não consegui continuar: {str(erro)[:400]}"))
+        if a and p.tipo == "conversa":  # o pedido no chat não pode sumir em silêncio
+            db.add(Mensagem(atendimento_id=a.id, autor="agente",
+                            texto=f"Não consegui responder: {str(erro)[:400]} Mande o pedido de novo."))
         if a and p.tipo in ("novo", "ajuste"):
             a.etapa = "revisao"
             a.diagnostico = f"Não consegui preparar o rascunho: {str(erro)[:400]}"
@@ -239,7 +247,8 @@ def receber_resultado(db: Session, dados: dict) -> None:
                                               "concluido": "Artefato entregue",
                                               "erro": "Agente de artefatos parou com erro"}[sit]][-20:]
     elif a and p.tipo == "conversa":
-        db.add(Mensagem(atendimento_id=a.id, autor="agente", texto=resultado["resposta"]))
+        db.add(Mensagem(atendimento_id=a.id, autor="agente", texto=resultado["resposta"],
+                        alterou_resposta=bool(resultado.get("resposta_cliente"))))
         if resultado.get("resposta_cliente"):
             a.rascunho, a.etapa = resultado["resposta_cliente"], "revisao"
     elif p.tipo == "licao":

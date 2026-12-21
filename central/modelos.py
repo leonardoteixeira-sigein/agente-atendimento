@@ -75,6 +75,8 @@ class Mensagem(Base):
     autor: Mapped[str] = mapped_column(String(10))  # voce | agente | artefatos
     canal: Mapped[str] = mapped_column(String(10), default="linha")  # linha | artefatos
     texto: Mapped[str] = mapped_column(Text)
+    anexos: Mapped[list] = mapped_column(JSON, default=list)  # [{nome, arquivo, tipo, tamanho}]
+    alterou_resposta: Mapped[bool] = mapped_column(Boolean, default=False)  # o agente mudou a resposta ao cliente
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
 
